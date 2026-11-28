@@ -24,3 +24,7 @@ tools/as_extract/il_dump/obj/
 # Agent runtime markers (local only)
 test/.agent_review_scene
 test/.agent_autoroute
+
+# godot-agent-tools: генерируемая карта и кэш
+project_map.txt
+__pycache__/
