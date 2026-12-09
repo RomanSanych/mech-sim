@@ -2437,7 +2437,9 @@ func _sync_machines(sim_light: bool = false) -> void:
 		# При Run: без гигантской sig-строки — только анимация существующих моделей.
 		if sim_light and rec != null:
 			# Цилиндры / поворотные — каждый кадр; остальное — раз в 3 кадра.
-			if str(el.kind) != "cylinder" and str(el.kind) != "rotary_cylinder" \
+			# Редуктор: механика в рентгене — каждый кадр (раз в 3 кадра = 20 Гц, «дёрганая» анимация).
+			var reg_every: bool = str(el.kind) == "accessory" and str(el.accessory_class) == "regulator"
+			if not reg_every and str(el.kind) != "cylinder" and str(el.kind) != "rotary_cylinder" \
 					and str(el.kind) != "air_motor" and str(el.kind) != "sensor" \
 					and str(el.kind) != "opto_tip" \
 					and (frame % 3) != 0:
@@ -2626,8 +2628,7 @@ func _sync_machine_runtime(el, root: Node3D, frame: int, pviz_max: float, sim_li
 				IsoRegulator.apply_knob(root, el)
 			root.set_meta("rt_open", open_sig)
 	# CSG → mesh: повторно применить рентген (вкл/выкл) после bake (арматура, переходник…).
-	if str(el.kind) in ["accessory", "junction", "valve", "cylinder", "rotary_cylinder", "air_motor"] \
-			and not bool(root.get_meta("accessory_regulator", false)):
+	if str(el.kind) in ["accessory", "junction", "valve", "cylinder", "rotary_cylinder", "air_motor"]:
 		var xray_pending: bool = not bool(root.get_meta("xray_ok", false))
 		if not xray_pending:
 			for ch in root.get_children():
@@ -8592,9 +8593,6 @@ func set_xray(enabled: bool) -> void:
 			continue
 		var root_x: Node3D = rec["root"] as Node3D
 		if root_x == null:
-			continue
-		# Редуктор: рентген не делаем.
-		if bool(root_x.get_meta("accessory_regulator", false)):
 			continue
 		# После CSG-bake и смены режима — переприменить с нуля.
 		if root_x.has_meta("xray_ok"):

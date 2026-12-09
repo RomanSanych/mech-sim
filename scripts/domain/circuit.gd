@@ -4820,10 +4820,13 @@ func _accessory_regulator_flow(el: Element, e1: Dictionary, e2: Dictionary, area
 	var p2: float = float(e2["p"])
 	var p_set: float = (set_b + 1.01325) * 1.0e5
 	var err: float = p_set - p2
-	# Подпитка: седло открывается по ошибке уставки; площадь — каталожная, без множителя на перепад.
-	if set_b > SHUT_BAR and err > 5.0e3 and p1 > p2 + 5.0e3:
-		var need: float = clampf(err / BAND_PA, 0.05, 1.0)
-		_pour(e1, e2, area * need, acc, pmap, mmap, vols, h)
+	# Подпитка: седло открывается пропорционально ошибке уставки; площадь — каталожная, без множителя на перепад.
+	# Мёртвая зона 5 кПа и «пол» 0,05 давали предельный цикл: один субшаг на минимальном сечении
+	# переливал лишнее, p2 прыгал ±0,04 бар с периодом 7 кадров — механика в рентгене дёргалась.
+	# Сейчас седло открыто ровно настолько, насколько не хватает до уставки, и не качает выше неё.
+	var need: float = clampf(err / BAND_PA, 0.0, 1.0)
+	if set_b > SHUT_BAR and need > 0.0 and p1 > p2 + 5.0e3:
+		_pour(e1, e2, area * need, acc, pmap, mmap, vols, h, p_set)
 	# Relief только при явном переборе над уставкой (не трогаем, если крутим уставку вверх).
 	if p2 > p_set + 1.2e4:
 		var over: float = clampf((p2 - p_set) / 1.5e5, 0.08, 1.2)
@@ -6049,7 +6052,7 @@ func _junction_vol(el: Element) -> float:
 
 ## Перенос массы src→dst за субшаг. Явный Эйлер ограничен уравниванием P —
 ## без перелива «трубка выше концов» и без глобального scale по всей схеме.
-func _pour(src: Dictionary, dst: Dictionary, area: float, acc: Dictionary, pmap: Dictionary, mmap: Dictionary, vols: Dictionary, h: float) -> void:
+func _pour(src: Dictionary, dst: Dictionary, area: float, acc: Dictionary, pmap: Dictionary, mmap: Dictionary, vols: Dictionary, h: float, dst_p_cap: float = INF) -> void:
 	if area <= 0.0 or h <= 1.0e-12:
 		return
 	var ka: String = str(src.get("key", ""))
@@ -6060,6 +6063,10 @@ func _pour(src: Dictionary, dst: Dictionary, area: float, acc: Dictionary, pmap:
 	if absf(mdot) < 1.0e-18:
 		return
 	var dm: float = mdot * h
+	# Ограничение «не накачать dst выше заданного давления» (редуктор: седло закрыто при err → 0).
+	if dm > 0.0 and dst_p_cap < INF and kb != "" and mmap.has(kb) and vols.has(kb):
+		var m_cap: float = dst_p_cap * float(vols[kb]) / (R_AIR * gas_t) - float(mmap[kb])
+		dm = minf(dm, maxf(m_cap, 0.0))
 	if ka != "" and kb != "":
 		if not mmap.has(ka) or not mmap.has(kb):
 			return
