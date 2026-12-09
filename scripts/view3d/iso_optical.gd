@@ -6,6 +6,7 @@ extends RefCounted
 const Parts = preload("res://scripts/view3d/pneumo_parts.gd")
 const SensorDetect = preload("res://scripts/domain/sensor_detection.gd")
 const DispFont = preload("res://scripts/domain/sensor_display_font.gd")
+const SensorParts = preload("res://scripts/view3d/iso_sensor_parts.gd")
 
 ## Дисплей SET/PV: 000…999 (как Lanbao FD3). 100% уставки → 999.
 const DISP_SCALE := 9.99
@@ -48,21 +49,7 @@ static func build(parent: Node3D, el) -> Dictionary:
 	_add_panel_button(parent, "BtnPlus", Vector3(Parts.mm(5.5), by, bz), btn, Parts.mm(2.6))
 	_add_panel_button(parent, "BtnMinus", Vector3(Parts.mm(14.5), by, bz), btn, Parts.mm(2.6))
 	# OUT LED на торце панели.
-	var out_led := MeshInstance3D.new()
-	out_led.name = "SensorLed"
-	var sph := SphereMesh.new()
-	sph.radius = Parts.mm(1.8)
-	sph.height = Parts.mm(3.6)
-	out_led.mesh = sph
-	out_led.position = Vector3(body_l * 0.28, pan_y + Parts.mm(2.0), -body_w * 0.22)
-	var led_mat := StandardMaterial3D.new()
-	led_mat.albedo_color = Color(0.35, 0.08, 0.08)
-	led_mat.emission_enabled = true
-	led_mat.emission = Color(0.15, 0.02, 0.02)
-	led_mat.emission_energy_multiplier = 0.2
-	out_led.material_override = led_mat
-	out_led.set_meta("xray_role", "control")
-	parent.add_child(out_led)
+	SensorParts.add_led(parent, Vector3(body_l * 0.28, pan_y + Parts.mm(2.0), -body_w * 0.22), Parts.mm(1.8))
 
 	# Разъёмы оптоволокна спереди (+X).
 	var sock_y: float = body_h * 0.12
@@ -80,20 +67,8 @@ static func build(parent: Node3D, el) -> Dictionary:
 	# Электрокабель + винт уставки на ЗАДНЕМ торце (−X).
 	var cable_r: float = Parts.mm(2.6)
 	var cable_stub_l: float = Parts.mm(12.0)
-	var cable_mat: Material = Parts.mat("opt_cable", Color(0.08, 0.08, 0.1), 0.02, 0.7)
 	var x_rear0: float = -body_l * 0.5
-	var cable_c: float = x_rear0 - cable_stub_l * 0.45
-	Parts.cyl(parent, cable_r, cable_stub_l, Vector3(cable_c, 0.0, 0.0), "x", cable_mat, 12, "shell")
-	var cable_tip := Vector3(x_rear0 - cable_stub_l * 0.95, 0.0, 0.0)
-	Parts.cyl(parent, cable_r * 1.02, Parts.mm(1.2), cable_tip + Vector3(Parts.mm(0.4), 0.0, 0.0), "x", cable_mat, 14, "shell")
-	parent.set_meta("cable_exit_local", cable_tip)
-	parent.set_meta("cable_exit_dir", Vector3.LEFT)
-	info["ports"]["+"] = cable_tip
-	info["ports"]["OUT"] = cable_tip
-	info["ports"]["0"] = cable_tip
-	info["dirs"]["+"] = Vector3.LEFT
-	info["dirs"]["OUT"] = Vector3.LEFT
-	info["dirs"]["0"] = Vector3.LEFT
+	SensorParts.add_cable_tail(parent, info, x_rear0, cable_r, cable_stub_l, "opt_cable", ["+", "OUT", "0"])
 	# Уставка только кнопками +/− на панели (винта на усилителе нет).
 
 	var zone := MeshInstance3D.new()
@@ -103,16 +78,7 @@ static func build(parent: Node3D, el) -> Dictionary:
 	zone.set_meta("xray_role", "control")
 	parent.add_child(zone)
 
-	var tag := Label3D.new()
-	tag.name = "Tag"
-	tag.text = str(el.tag)
-	tag.font_size = 16
-	tag.pixel_size = 0.00028
-	tag.modulate = Color(0.15, 0.17, 0.2)
-	tag.position = Vector3(0.0, body_h * 0.5 + Parts.mm(18.0), 0.0)
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.visible = false
-	parent.add_child(tag)
+	SensorParts.add_tag(parent, el, Vector3(0.0, body_h * 0.5 + Parts.mm(18.0), 0.0))
 
 	parent.set_meta("sensor_optical", true)
 	parent.set_meta("seat_aabb", AABB(
@@ -197,24 +163,7 @@ static func apply_panel(root: Node3D, el, circuit = null) -> void:
 
 
 static func apply_led(root: Node3D, el) -> void:
-	if root == null:
-		return
-	var led: MeshInstance3D = root.get_node_or_null("SensorLed") as MeshInstance3D
-	if led == null:
-		return
-	var mat: StandardMaterial3D = led.material_override as StandardMaterial3D
-	if mat == null:
-		return
-	var on: bool = bool(el.lit) or bool(el.pressed)
-	if on:
-		mat.albedo_color = Color(1.0, 0.15, 0.08)
-		mat.emission = Color(1.0, 0.25, 0.05)
-		mat.emission_energy_multiplier = 3.5
-	else:
-		mat.albedo_color = Color(0.35, 0.08, 0.08)
-		mat.emission = Color(0.12, 0.02, 0.02)
-		mat.emission_energy_multiplier = 0.15
-
+	SensorParts.apply_led(root, el)
 
 static func apply_zone_viz(root: Node3D, el, on: bool) -> void:
 	if root == null:
