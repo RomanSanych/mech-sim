@@ -55,7 +55,10 @@ Skill УГО: `.cursor/skills/as-extract/SKILL.md`.
 - 3D: `scripts/view3d/iso_*.gd`, `pneumo_parts.gd`
 - Физика: `scripts/domain/circuit.gd`, каталоги `*_catalog.gd`
 - Демо: `test/*.mechsim.json`, маркер `test/.agent_review_scene`
+- Инструменты агента: `tools/godot_map.py` (карта `.gd`/`.tscn`), `tools/context_meter.py` (счётчик контекста и вызовов)
 
 ## Токены (кратко)
 
 Сделал → открыл демо → написал что изменилось → **стоп**. Визуал оценивает пользователь. Не крутить MCP-скриншоты без прямого «сделай скрин».
+
+Подробно — `.cursor/rules/agent-workflow.mdc` (раздел «Токены»): карта файла перед чтением, чтение по якорям, `git diff` вместо перечитывания, батчинг вызовов, счётчик `python tools/context_meter.py --session <id>` (OK <250k и <120 вызовов, WARN, CRIT ≥400k/≥200), правила делегирования субагентам.
