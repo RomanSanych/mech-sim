@@ -879,10 +879,12 @@ static func _accessory_local_bounds(el) -> Rect2:
 	if cls == "reservoir":
 		var AccR = preload("res://scripts/domain/accessory_library.gd")
 		var n: int = AccR.reservoir_port_count(el) if el != null else 1
-		var half_w: float = _reservoir_body_half_w(n)
 		var tip_y: float = _reservoir_tip_y()
 		var ry: float = _reservoir_body_ry()
-		return Rect2(-half_w - pad, tip_y - pad, (half_w + pad) * 2.0, -tip_y + ry + pad)
+		# Порты 1 и 2 — боковые отводы, остальные — сверху.
+		var side_x: float = _reservoir_side_tip_x(n)
+		var top_y: float = tip_y if n > 2 else -ry
+		return Rect2(-side_x - pad, top_y - pad, (side_x + pad) * 2.0, -top_y + ry + pad)
 	if cls == "regulator":
 		# DXF: tips ±30; пружина/выхлоп вверх (~−41), канал LT3 вниз (~+22).
 		return Rect2(-tip - pad, -44.0 - pad, (tip + pad) * 2.0, 44.0 + 26.0 + pad * 2.0)
@@ -898,9 +900,11 @@ static func _accessory_local_bounds(el) -> Rect2:
 		# Квадрат ±20 (как VALVE_SQ); пружина сверху ~×2; tips ±30.
 		var rs: float = RELIEF_UGO_SCALE
 		return Rect2(-tip - pad, -12.0 * rs - pad, (tip + pad) * 2.0, 12.0 * rs + 28.0 * rs + pad * 2.0)
+
 	if cls in ["throttle_check", "throttle_check_fixed"]:
-		# DXF: линия на y=0, обводной КО снизу (~y +22).
-		return Rect2(-tip - pad, -16.0 - pad, (tip + pad) * 2.0, 16.0 + 28.0 + pad * 2.0)
+		# Составной: полноразмерный дроссель на линии + полноразмерный ОК в обводном канале
+		# (bypass_y = 40 в JSON; рамка корпуса от −20 до +62 по Y).
+		return Rect2(-tip - pad, -20.0 - pad, (tip + pad) * 2.0, 20.0 + 40.0 + 22.0 + pad * 2.0)
 	return Rect2(-tip - pad, -22.0, (tip + pad) * 2.0, 44.0)
 
 
@@ -1219,37 +1223,150 @@ static func _throttle_check_ball_open(el) -> float:
 	return clampf(((p2 - p1) - crack_pa) / travel_pa, 0.0, 1.0)
 
 
+
+## Дроссель с ОК: полноразмерный дроссель на магистрали + полноразмерный обратный клапан
+## в обводном канале (геометрия check_ugo.json, зеркально: седло у порта 2) внутри
+## штрихпунктирного корпуса (ГОСТ 2.781-96, табл. 3, п. 23).
 static func _draw_throttle_check_ugo(ci: CanvasItem, el, ink_c: Color) -> void:
 	var data: Dictionary = _throttle_check_ugo_data(el)
 	var sw: float = _stroke_w(1.65)
 	if _sch_has_zoom(ci) and not _library_preview:
 		sw = _stroke_w_zoom(1.65, _sch_zoom_of(ci))
+	var tip: float = _accessory_port_tip(el)
+	var bx: float = float(data.get("bypass_x", 21.0))
+	var by: float = float(data.get("bypass_y", 40.0))
 	var open: float = _throttle_check_ball_open(el)
-	# 3D/физика: 2→1 открывает КО. На DXF V седла слева от шара — отход шара +X.
-	var dx: float = float(data.get("ball_open_dx", 3.5)) * open
-	for st in data.get("strokes", []) as Array:
-		if st is Array:
-			var poly: PackedVector2Array = _poly_local_to_world(el, st as Array)
-			if poly.size() >= 2:
-				ci.draw_polyline(poly, ink_c, sw, _stroke_aa())
-	for st2 in data.get("arrow_strokes", []) as Array:
-		if st2 is Array:
-			var ap: PackedVector2Array = _poly_local_to_world(el, st2 as Array)
-			if ap.size() >= 2:
-				ci.draw_polyline(ap, ink_c, sw, _stroke_aa())
-	var circle_raw: Array = data.get("circle", []) as Array
+	# Магистраль и полноразмерный дроссель — как у throttle.
+	_line(ci, el, Vector2(-tip, 0.0), Vector2(tip, 0.0), ink_c, 1.6)
+	_draw_throttle_restrictor(ci, el, ink_c)
+	if bool(data.get("adjustable", true)):
+		_draw_throttle_arrow(ci, el, ink_c)
+	# Обводной канал: отводы от магистрали вниз.
+	_line(ci, el, Vector2(-bx, 0.0), Vector2(-bx, by), ink_c, 1.65)
+	_line(ci, el, Vector2(bx, 0.0), Vector2(bx, by), ink_c, 1.65)
+	# Обратный клапан в канале: зеркально, свободный проход 2→1.
+	_draw_check_part(ci, el, ink_c, sw, Vector2(0.0, by), -1.0, open, bx)
+	# Штрихпунктирная рамка прибора.
+	for dd in data.get("dash_dot", []) as Array:
+		if dd is Array:
+			_draw_dash_dot(ci, el, dd as Array, ink_c, sw)
+	# Точки в местах соединений (ГОСТ 2.781-96, п. 4.4).
+	for dot in data.get("dots", []) as Array:
+		if dot is Array and (dot as Array).size() >= 3:
+			var dv: Array = dot as Array
+			ci.draw_circle(to_world(el, Vector2(float(dv[0]), float(dv[1]))), float(dv[2]), ink_c)
+
+
+## Точка подсимвола: координаты check_ugo → мир (сдвиг origin, зеркало по X).
+static func _part_pt(el, origin: Vector2, mirror: float, x: float, y: float) -> Vector2:
+	return to_world(el, _part_local(origin, mirror, Vector2(x, y)))
+
+
+## Локальная точка подсимвола (до to_world).
+static func _part_local(origin: Vector2, mirror: float, p: Vector2) -> Vector2:
+	return Vector2(origin.x + mirror * p.x, origin.y + p.y)
+
+
+## Штрих DXF доходит до tip порта (±30) — в составном символе не рисуем.
+static func _stroke_touches_port_tail(st: Array) -> bool:
+	for p in st:
+		if p is Array and p.size() >= 2 and absf(float(p[0])) >= 29.0:
+			return true
+	return false
+
+
+## Полноразмерный обратный клапан (check_ugo.json) внутри другого символа.
+## mirror = −1 — зеркально (седло справа, свободный проход со стороны седла).
+## half — полуширина канала: хвосты портов обрезаются по ней.
+static func _draw_check_part(
+	ci: CanvasItem, el, ink_c: Color, sw: float, origin: Vector2, mirror: float, open_amt: float, half: float
+) -> void:
+	var chk: Dictionary = _check_ugo_data()
+	var ball_r: float = float(chk.get("ball_r", 8.0))
+	var dx: float = float(chk.get("ball_open_dx", 5.0)) * open_amt
+	var apex_x: float = float(chk.get("seat_apex_x", -11.36))
+	# Седло — штрихи DXF без хвостов портов (их заменяют ветви канала).
+	for st in chk.get("strokes", []) as Array:
+		if not (st is Array) or _stroke_touches_port_tail(st as Array):
+			continue
+		var poly := PackedVector2Array()
+		for p in st as Array:
+			if p is Array and p.size() >= 2:
+				poly.append(_part_pt(el, origin, mirror, float(p[0]), float(p[1])))
+		if poly.size() >= 2:
+			ci.draw_polyline(poly, ink_c, sw, _stroke_aa())
+	# Ветви канала: к вершине седла и к шарику.
+	_line(
+		ci, el,
+		_part_local(origin, mirror, Vector2(apex_x, 0.0)),
+		_part_local(origin, mirror, Vector2(-half, 0.0)),
+		ink_c, 1.65
+	)
+	_line(
+		ci, el,
+		_part_local(origin, mirror, Vector2(ball_r, 0.0)),
+		_part_local(origin, mirror, Vector2(half, 0.0)),
+		ink_c, 1.65
+	)
+	# Шарик: отходит от седла при открытии.
+	var circle_raw: Array = chk.get("circle", []) as Array
 	if circle_raw.size() >= 3:
 		var circ := PackedVector2Array()
 		for p in circle_raw:
 			if p is Array and p.size() >= 2:
-				circ.append(to_world(el, Vector2(float(p[0]) + dx, float(p[1]))))
+				circ.append(_part_pt(el, origin, mirror, float(p[0]) + dx, float(p[1])))
 		if circ.size() >= 2:
 			ci.draw_polyline(circ, ink_c, sw, _stroke_aa())
 	else:
-		var cx: float = float(data.get("ball_cx", 0.0)) + dx
-		var cy: float = float(data.get("ball_cy", 16.5))
-		var br: float = float(data.get("ball_r", 3.2))
-		ci.draw_arc(to_world(el, Vector2(cx, cy)), br, 0.0, TAU, 36, ink_c, sw, _stroke_aa())
+		ci.draw_arc(_part_pt(el, origin, mirror, dx, 0.0), ball_r, 0.0, TAU, 36, ink_c, sw, _stroke_aa())
+	# Пружина за шариком (высота ≈ 2/3 диаметра), сжимается при открытии.
+	var h: float = float(chk.get("spring_h", ball_r * 2.0 * (2.0 / 3.0)))
+	var len0: float = float(chk.get("spring_len_closed", 7.0))
+	var len1: float = float(chk.get("spring_len_open", 4.5))
+	var x0: float = dx + ball_r * 0.95
+	var x1: float = x0 + lerpf(len0, len1, open_amt)
+	var coils: int = 5
+	var pts := PackedVector2Array()
+	for i in coils + 1:
+		var t: float = float(i) / float(coils)
+		var y: float = 0.0
+		if i > 0 and i < coils:
+			y = (h * 0.5) if (i % 2) == 1 else (-h * 0.5)
+		pts.append(_part_pt(el, origin, mirror, lerpf(x0, x1, t), y))
+	if pts.size() >= 2:
+		ci.draw_polyline(pts, ink_c, sw * 0.95, _stroke_aa())
+
+
+## Штрихпунктирная линия по полилинии (ГОСТ 2.303): каждый сегмент начинается
+## и заканчивается штрихом, чтобы углы рамки были закрыты.
+static func _draw_dash_dot(ci: CanvasItem, el, pts_raw: Array, ink_c: Color, sw: float) -> void:
+	var pts: PackedVector2Array = _poly_local_to_world(el, pts_raw)
+	if pts.size() < 2:
+		return
+	const DASH := 8.0
+	const GAP := 2.2
+	const DOT := 1.0
+	var period: float = DASH + GAP + DOT + GAP
+	for i in range(pts.size() - 1):
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var seg: float = a.distance_to(b)
+		if seg < 0.001:
+			continue
+		var dir: Vector2 = (b - a) / seg
+		var n: int = maxi(1, int(round(seg / period)))
+		var k: float = seg / (float(n) * period + DASH)
+		var pos: float = 0.0
+		for _j in n:
+			var dash_end: float = minf(pos + DASH * k, seg)
+			ci.draw_line(a + dir * pos, a + dir * dash_end, ink_c, sw, _stroke_aa())
+			pos = dash_end + GAP * k
+			var dot_end: float = minf(pos + DOT * k, seg)
+			ci.draw_line(a + dir * pos, a + dir * dot_end, ink_c, sw, _stroke_aa())
+			pos = dot_end + GAP * k
+		var tail: float = minf(pos + DASH * k, seg)
+		if tail > pos:
+			ci.draw_line(a + dir * pos, a + dir * tail, ink_c, sw, _stroke_aa())
 
 
 static func _poly_local_to_world(el, pts_raw: Array) -> PackedVector2Array:
@@ -1260,34 +1377,15 @@ static func _poly_local_to_world(el, pts_raw: Array) -> PackedVector2Array:
 	return out
 
 
+
 static func _draw_check_ugo(ci: CanvasItem, el, ink_c: Color) -> void:
-	var data: Dictionary = _check_ugo_data()
 	var sw: float = _stroke_w(1.65)
 	if _sch_has_zoom(ci) and not _library_preview:
 		sw = _stroke_w_zoom(1.65, _sch_zoom_of(ci))
 	var open: float = clampf(float(el.opening), 0.0, 1.0) if el != null else 0.0
-	var dx: float = float(data.get("ball_open_dx", 5.0)) * open
-	var ball_r: float = float(data.get("ball_r", 8.0))
-	# Статика DXF: треугольник = седло слева (порт 1).
-	var strokes_raw: Array = data.get("strokes", []) as Array
-	for st in strokes_raw:
-		if st is Array:
-			var poly: PackedVector2Array = _poly_local_to_world(el, st as Array)
-			if poly.size() >= 2:
-				ci.draw_polyline(poly, ink_c, sw, _stroke_aa())
-	# Шарик: отодвигается от треугольника/седла вправо (+X) при открытии.
-	var circle_raw: Array = data.get("circle", []) as Array
-	if circle_raw.size() >= 3:
-		var circ := PackedVector2Array()
-		for p in circle_raw:
-			if p is Array and p.size() >= 2:
-				circ.append(to_world(el, Vector2(float(p[0]) + dx, float(p[1]))))
-		if circ.size() >= 2:
-			ci.draw_polyline(circ, ink_c, sw, _stroke_aa())
-	else:
-		ci.draw_arc(to_world(el, Vector2(dx, 0.0)), ball_r, 0.0, TAU, 36, ink_c, sw, _stroke_aa())
-	# Пружина за шариком (справа), высота ≈ 2/3 диаметра; сжимается при открытии.
-	_draw_check_spring_ugo(ci, el, ink_c, sw, ball_r, dx, data)
+	# DXF: вертикальный шариковый ОК; CW90 → седло слева (порт 1), поток 1→2.
+	# Давление — только цветом штриха УГО (без заливки-круга вокруг символа).
+	_draw_check_part(ci, el, ink_c, sw, Vector2.ZERO, 1.0, open, _accessory_port_tip(el))
 
 
 ## ИЛИ (shuttle): штрихи DXF; шарик по opening (0→седло1, 1→седло2).
@@ -1488,30 +1586,6 @@ static func draw_relief_motion(ci: CanvasItem, el) -> void:
 	_draw_relief_motion_parts(ci, el, ink(), sw, data)
 
 
-static func _draw_check_spring_ugo(
-	ci: CanvasItem, el, ink_c: Color, sw: float, ball_r: float, ball_dx: float, data: Dictionary
-) -> void:
-	var h: float = float(data.get("spring_h", ball_r * 2.0 * (2.0 / 3.0)))
-	var len0: float = float(data.get("spring_len_closed", 7.0))
-	var len1: float = float(data.get("spring_len_open", 3.2))
-	var open_amt: float = clampf(
-		ball_dx / maxf(float(data.get("ball_open_dx", 5.0)), 0.001), 0.0, 1.0
-	)
-	var spring_len: float = lerpf(len0, len1, open_amt)
-	var x0: float = ball_dx + ball_r * 0.95
-	var x1: float = x0 + spring_len
-	var coils: int = 5
-	var pts := PackedVector2Array()
-	for i in coils + 1:
-		var t: float = float(i) / float(coils)
-		var y: float = 0.0
-		if i > 0 and i < coils:
-			y = (h * 0.5) if (i % 2) == 1 else (-h * 0.5)
-		pts.append(to_world(el, Vector2(lerpf(x0, x1, t), y)))
-	if pts.size() >= 2:
-		ci.draw_polyline(pts, ink_c, sw * 0.95, _stroke_aa())
-
-
 static func _draw_throttle_restrictor(ci: CanvasItem, el, ink_c: Color) -> void:
 	var data: Dictionary = _throttle_ugo_data()
 	var top_raw: Array = data.get("arc_top", []) as Array
@@ -1554,20 +1628,20 @@ static func _draw_throttle_arrow(ci: CanvasItem, el, ink_c: Color) -> void:
 	var data: Dictionary = _throttle_ugo_data()
 	var arr: Array = data.get("arrow", []) as Array
 	var s: float = THROTTLE_UGO_SCALE
+	# ГОСТ 2.781-96, табл. 3, п. 23: наконечник вверху-справа. В JSON ось Y смотрит
+	# вниз (экранная), поэтому стрелку зеркалим по Y.
 	if arr.size() >= 2 and arr[0] is Array and arr[1] is Array:
-		var a: Vector2 = Vector2(float(arr[0][0]) * s, float(arr[0][1]) * s)
-		var b: Vector2 = Vector2(float(arr[1][0]) * s, float(arr[1][1]) * s)
+		var a: Vector2 = Vector2(float(arr[0][0]) * s, -float(arr[0][1]) * s)
+		var b: Vector2 = Vector2(float(arr[1][0]) * s, -float(arr[1][1]) * s)
 		_line(ci, el, a, b, ink_c, 1.65)
-		# Наконечник у верхнего конца.
 		var dir: Vector2 = (b - a).normalized()
 		var perp := Vector2(-dir.y, dir.x)
 		_line(ci, el, b, b - dir * (4.5 * s) + perp * (2.2 * s), ink_c, 1.45)
 		_line(ci, el, b, b - dir * (4.5 * s) - perp * (2.2 * s), ink_c, 1.45)
 		return
-	_line(ci, el, Vector2(-4.2 * s, -9.3 * s), Vector2(4.0 * s, 9.5 * s), ink_c, 1.65)
-	_line(ci, el, Vector2(4.0 * s, 9.5 * s), Vector2(1.2 * s, 6.0 * s), ink_c, 1.45)
-	_line(ci, el, Vector2(4.0 * s, 9.5 * s), Vector2(6.5 * s, 6.2 * s), ink_c, 1.45)
-
+	_line(ci, el, Vector2(-4.2 * s, 9.3 * s), Vector2(4.0 * s, -9.5 * s), ink_c, 1.65)
+	_line(ci, el, Vector2(4.0 * s, -9.5 * s), Vector2(1.2 * s, -6.0 * s), ink_c, 1.45)
+	_line(ci, el, Vector2(4.0 * s, -9.5 * s), Vector2(6.5 * s, -6.2 * s), ink_c, 1.45)
 
 static func _draw_rail(ci: CanvasItem, el, font: Font, selected: bool, hover_port: String) -> void:
 	Rail2D.ensure_points(el)
@@ -1722,14 +1796,21 @@ static func _reservoir_flat_inset() -> float:
 
 
 static func _reservoir_body_half_w(n: int) -> float:
-	# Ширина из раскладки портов: плоская часть ≥ span + inset с каждой стороны от скруглений.
-	var nn: int = clampi(n, 1, 5)
+	# Ширина из раскладки верхних отводов (порты 1 и 2 — боковые, по ГОСТ 2.780-96 п. 5):
+	# плоская часть ≥ span + inset с каждой стороны от скруглений.
+	var top_n: int = clampi(int(n) - 2, 0, 3)
 	var ry: float = _reservoir_body_ry()
 	var pitch: float = _reservoir_port_pitch()
-	var span: float = 0.0 if nn <= 1 else float(nn - 1) * pitch
+	var span: float = 0.0 if top_n <= 1 else float(top_n - 1) * pitch
 	var inset: float = _reservoir_flat_inset()
 	var flat_half: float = maxf(SCH_GRID * 4.0, span * 0.5 + inset)
 	return flat_half + ry
+
+
+## Боковой отвод (порты 1 и 2): tip на сетке, за скруглением капсулы.
+static func _reservoir_side_tip_x(n: int) -> float:
+	var half_w: float = _reservoir_body_half_w(n)
+	return ceilf((half_w + SCH_GRID * 2.0) / SCH_GRID) * SCH_GRID
 
 
 static func _reservoir_ports(el) -> Array:
@@ -1743,18 +1824,30 @@ static func _reservoir_ports(el) -> Array:
 	var max_span: float = maxf(0.0, 2.0 * (flat_half - inset))
 	max_span = floorf(max_span / SCH_GRID) * SCH_GRID
 	var pitch: float = _reservoir_port_pitch()
-	var span: float = 0.0 if n <= 1 else minf(float(n - 1) * pitch, max_span)
-	span = roundf(span / SCH_GRID) * SCH_GRID
 	var out: Array = []
-	for i in n:
+	# Порты 1 и 2 — боковые отводы на середине высоты (ГОСТ 2.780-96 п. 5).
+	var side_n: int = mini(n, 2)
+	var side_x: float = _reservoir_side_tip_x(n)
+	for i in side_n:
+		var sx: float = -side_x if i == 0 else side_x
+		out.append({
+			"name": str(i + 1),
+			"local": Vector2(sx, 0.0),
+			"normal": Vector2.LEFT if i == 0 else Vector2.RIGHT,
+		})
+	# Остальные отводы — бобышки сверху, tips на сетке в плоской зоне.
+	var top_n: int = n - side_n
+	var span: float = 0.0 if top_n <= 1 else minf(float(top_n - 1) * pitch, max_span)
+	span = roundf(span / SCH_GRID) * SCH_GRID
+	for i in top_n:
 		var x: float = 0.0
-		if n > 1:
-			x = lerpf(-span * 0.5, span * 0.5, float(i) / float(n - 1))
+		if top_n > 1:
+			x = lerpf(-span * 0.5, span * 0.5, float(i) / float(top_n - 1))
 			x = roundf(x / SCH_GRID) * SCH_GRID
 			# Жёстко в плоской зоне (не на дугах).
 			x = clampf(x, -(flat_half - inset), flat_half - inset)
 			x = roundf(x / SCH_GRID) * SCH_GRID
-		out.append({"name": str(i + 1), "local": Vector2(x, tip_y), "normal": Vector2.UP})
+		out.append({"name": str(side_n + i + 1), "local": Vector2(x, tip_y), "normal": Vector2.UP})
 	return out
 
 
@@ -2648,7 +2741,7 @@ static func _draw_dashed_polyline(
 			draw_on = not draw_on
 
 
-## Капсула ресивера + вертикальные бобышки к tips портов.
+## Капсула ресивера + отводы: боковые (порты 1 и 2) и верхние (порты 3…5).
 static func _draw_reservoir_ugo(ci: CanvasItem, el, ink_c: Color, show_values: bool) -> void:
 	var AccR = preload("res://scripts/domain/accessory_library.gd")
 	var n: int = AccR.reservoir_port_count(el)
@@ -2672,10 +2765,13 @@ static func _draw_reservoir_ugo(ci: CanvasItem, el, ink_c: Color, show_values: b
 		right_pts.append(to_world(el, Vector2(half_w - ry + cos(a2) * ry, sin(a2) * ry)))
 	_poly(ci, right_pts, ink_c, lw)
 	# Заливку/цифры объёма на УГО не рисуем — только тег; давление в tip и 3D.
-	# Бобышки: от плоской верхней грани до tip (x уже в зоне flat).
+	# Отводы: боковые (порты 1 и 2) — от скругления капсулы, верхние — от плоской грани.
 	for port in _reservoir_ports(el):
 		var tip: Vector2 = port["local"]
-		_line(ci, el, Vector2(tip.x, body_top), tip, ink_c, 1.85)
+		var base: Vector2 = Vector2(tip.x, body_top)
+		if absf(tip.y) < 0.001:
+			base = Vector2(-half_w if tip.x < 0.0 else half_w, 0.0)
+		_line(ci, el, base, tip, ink_c, 1.85)
 
 
 static func _sch_screen_space(ci: CanvasItem) -> bool:

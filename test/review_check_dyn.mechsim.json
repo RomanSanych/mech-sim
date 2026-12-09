@@ -1,0 +1,1393 @@
+{
+	"format": "mechsim-scene",
+	"version": 1,
+	"title": "Стенд ревизии: обратный клапан — статика + динамика",
+	"note": "СТАТИКА (верх): КО1 — питание на порт 1, порт 2 свободен: открыт, выхлоп в атмосферу. КО2 — питание на порт 2, порт 1 свободен: закрыт, обратного потока нет. КО3 — порт 1 запитан, порт 2 → РС1: наполнение и удержание.\nДИНАМИКА (низ): Р1 с автоциклом гоняет Ц1. На линии крышки две ветки. КО4 (прямой): при выдвижении открыт и наполняет РС2, при втягивании закрыт — РС2 держит давление и травит только через дроссель ДР1. КО5 (обратный): при выдвижении закрыт, при втягивании открывается и сбрасывает РС3 в разгруженную линию; РС3 подпитывается через редуктор РД1 (уставка 3,2 бар).\nВНИМАНИЕ: свободный порт тройника травит в атмосферу — в этой сцене все порты тройников заняты.\nСмотреть: тултип клапана (Состояние / Давление открытия), давление и расход в линиях, режим «Давление».",
+	"cabinet_door_open": true,
+	"pressure_viz": true,
+	"next_id": 30,
+	"elements": [
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "source",
+			"id": 1,
+			"tag": "КМ1",
+			"tag_prefix": "КМ",
+			"position": [
+				40,
+				60
+			],
+			"world_pos": [
+				0,
+				1.35,
+				0.2
+			]
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "junction",
+			"id": 4,
+			"tag": "У1",
+			"tag_prefix": "У",
+			"position": [
+				110,
+				60
+			],
+			"world_pos": [
+				0.2,
+				1.35,
+				0.1
+			],
+			"junction_style": "tee",
+			"junction_ports": 3
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "accessory",
+			"id": 2,
+			"tag": "КО1",
+			"tag_prefix": "КО",
+			"position": [
+				190,
+				30
+			],
+			"world_pos": [
+				0.4,
+				1.35,
+				0
+			],
+			"recipe_id": "check",
+			"catalog_id": "check",
+			"accessory_class": "check",
+			"opening": 0,
+			"crack_pressure_bar": 0.2,
+			"flow_nl_min": 600,
+			"valve_cv": 1,
+			"tube_od_mm": 6,
+			"port_name": "G1/8"
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "junction",
+			"id": 5,
+			"tag": "У2",
+			"tag_prefix": "У",
+			"position": [
+				190,
+				90
+			],
+			"world_pos": [
+				0.4,
+				1.35,
+				-0.25
+			],
+			"junction_style": "tee",
+			"junction_ports": 3
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "accessory",
+			"id": 3,
+			"tag": "КО2",
+			"tag_prefix": "КО",
+			"position": [
+				270,
+				60
+			],
+			"world_pos": [
+				0.6,
+				1.35,
+				-0.15
+			],
+			"recipe_id": "check",
+			"catalog_id": "check",
+			"accessory_class": "check",
+			"opening": 0,
+			"crack_pressure_bar": 0.2,
+			"flow_nl_min": 600,
+			"valve_cv": 1,
+			"tube_od_mm": 6,
+			"port_name": "G1/8"
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "accessory",
+			"id": 6,
+			"tag": "КО3",
+			"tag_prefix": "КО",
+			"position": [
+				270,
+				120
+			],
+			"world_pos": [
+				0.6,
+				1.35,
+				-0.35
+			],
+			"recipe_id": "check",
+			"catalog_id": "check",
+			"accessory_class": "check",
+			"opening": 0,
+			"crack_pressure_bar": 0.2,
+			"flow_nl_min": 600,
+			"valve_cv": 1,
+			"tube_od_mm": 6,
+			"port_name": "G1/8"
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "accessory",
+			"id": 7,
+			"tag": "РС1",
+			"tag_prefix": "РС",
+			"position": [
+				350,
+				120
+			],
+			"world_pos": [
+				0.85,
+				1.35,
+				-0.35
+			],
+			"recipe_id": "reservoir",
+			"catalog_id": "reservoir",
+			"accessory_class": "reservoir",
+			"volume_l": 2,
+			"reservoir_ports": 1,
+			"valve_cv": 1.6,
+			"tube_od_mm": 6,
+			"port_name": "G1/8"
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "source",
+			"id": 23,
+			"tag": "КМ2",
+			"tag_prefix": "КМ",
+			"position": [
+				60,
+				500
+			],
+			"world_pos": [
+				0,
+				1.35,
+				0.6
+			]
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "junction",
+			"id": 24,
+			"tag": "У7",
+			"tag_prefix": "У",
+			"position": [
+				150,
+				500
+			],
+			"world_pos": [
+				0.12,
+				1.35,
+				0.6
+			],
+			"junction_style": "tee",
+			"junction_ports": 3
+		},
+		{
+			"kind": "valve",
+			"id": 10,
+			"tag": "Р1",
+			"tag_offset": [
+				0,
+				0
+			],
+			"tag_prefix": "Р",
+			"position": [
+				300,
+				500
+			],
+			"rotation_quad": 0,
+			"recipe_id": "5_2_sol_spring",
+			"valve_ways": 5,
+			"valve_positions": 2,
+			"op_left": "solenoid_pilot",
+			"op_right": "spring",
+			"rest_pos": 1,
+			"valve_pos": 0,
+			"command_left": true,
+			"auto_cycle": true,
+			"spool_envelopes": [
+				"5_2_work_P_A",
+				"5_2_rest_P_B"
+			],
+			"port_3": "muffler",
+			"port_5": "muffler",
+			"tube_od_mm": 8,
+			"port_name": "G1/4",
+			"valve_cv": 1.4,
+			"world_pos": [
+				0.25,
+				1.35,
+				0.6
+			],
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "junction",
+			"id": 12,
+			"tag": "У3",
+			"tag_prefix": "У",
+			"position": [
+				470,
+				500
+			],
+			"world_pos": [
+				0.45,
+				1.35,
+				0.6
+			],
+			"junction_style": "tee",
+			"junction_ports": 3
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "junction",
+			"id": 13,
+			"tag": "У4",
+			"tag_prefix": "У",
+			"position": [
+				700,
+				500
+			],
+			"world_pos": [
+				0.55,
+				1.35,
+				0.6
+			],
+			"junction_style": "tee",
+			"junction_ports": 3
+		},
+		{
+			"kind": "cylinder",
+			"id": 11,
+			"tag": "Ц1",
+			"tag_offset": [
+				0,
+				0
+			],
+			"tag_prefix": "Ц",
+			"position": [
+				780,
+				500
+			],
+			"rotation_quad": 0,
+			"catalog_id": "da_basic",
+			"action": "double",
+			"bore_mm": 50,
+			"rod_mm": 20,
+			"stroke_mm": 160,
+			"friction_n": 55,
+			"mass_kg": 2,
+			"load_n": 40,
+			"world_pos": [
+				0.85,
+				1.35,
+				0.6
+			],
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 2,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "accessory",
+			"id": 14,
+			"tag": "КО4",
+			"tag_prefix": "КО",
+			"position": [
+				440,
+				340
+			],
+			"world_pos": [
+				0.45,
+				1.35,
+				0.75
+			],
+			"recipe_id": "check",
+			"catalog_id": "check",
+			"accessory_class": "check",
+			"opening": 0,
+			"crack_pressure_bar": 0.2,
+			"flow_nl_min": 600,
+			"valve_cv": 1,
+			"tube_od_mm": 6,
+			"port_name": "G1/8"
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "junction",
+			"id": 15,
+			"tag": "У6",
+			"tag_prefix": "У",
+			"position": [
+				310,
+				340
+			],
+			"world_pos": [
+				0.6,
+				1.35,
+				0.75
+			],
+			"junction_style": "tee",
+			"junction_ports": 3
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "accessory",
+			"id": 16,
+			"tag": "РС2",
+			"tag_prefix": "РС",
+			"position": [
+				180,
+				340
+			],
+			"world_pos": [
+				0.75,
+				1.35,
+				0.75
+			],
+			"recipe_id": "reservoir",
+			"catalog_id": "reservoir",
+			"accessory_class": "reservoir",
+			"volume_l": 0.2,
+			"reservoir_ports": 1,
+			"valve_cv": 1.6,
+			"tube_od_mm": 6,
+			"port_name": "G1/8"
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "accessory",
+			"id": 17,
+			"tag": "ДР1",
+			"tag_prefix": "ДР",
+			"position": [
+				310,
+				250
+			],
+			"world_pos": [
+				0.6,
+				1.35,
+				0.9
+			],
+			"recipe_id": "throttle",
+			"catalog_id": "throttle",
+			"accessory_class": "throttle",
+			"opening": 0.3,
+			"valve_cv": 1,
+			"tube_od_mm": 6,
+			"port_name": "G1/8"
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 2,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "accessory",
+			"id": 18,
+			"tag": "КО5",
+			"tag_prefix": "КО",
+			"position": [
+				650,
+				340
+			],
+			"world_pos": [
+				0.55,
+				1.35,
+				0.45
+			],
+			"recipe_id": "check",
+			"catalog_id": "check",
+			"accessory_class": "check",
+			"opening": 0,
+			"crack_pressure_bar": 0.2,
+			"flow_nl_min": 600,
+			"valve_cv": 1,
+			"tube_od_mm": 6,
+			"port_name": "G1/8"
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "junction",
+			"id": 19,
+			"tag": "У5",
+			"tag_prefix": "У",
+			"position": [
+				780,
+				340
+			],
+			"world_pos": [
+				0.7,
+				1.35,
+				0.45
+			],
+			"junction_style": "tee",
+			"junction_ports": 3
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "accessory",
+			"id": 21,
+			"tag": "РС3",
+			"tag_prefix": "РС",
+			"position": [
+				900,
+				340
+			],
+			"world_pos": [
+				0.85,
+				1.35,
+				0.45
+			],
+			"recipe_id": "reservoir",
+			"catalog_id": "reservoir",
+			"accessory_class": "reservoir",
+			"volume_l": 0.2,
+			"reservoir_ports": 1,
+			"valve_cv": 1.6,
+			"tube_od_mm": 6,
+			"port_name": "G1/8"
+		},
+		{
+			"tag_offset": [
+				0,
+				0
+			],
+			"rotation_quad": 0,
+			"action": "none",
+			"bore_mm": 32,
+			"rod_mm": 12,
+			"stroke_mm": 100,
+			"spring_rate": 0,
+			"spring_preload": 0,
+			"mass_kg": 1,
+			"friction_n": 5,
+			"load_n": 0,
+			"open_ports": false,
+			"cushion": false,
+			"pressure_bar": 6,
+			"temperature_c": 20,
+			"world_basis": [
+				[
+					1,
+					0,
+					0
+				],
+				[
+					0,
+					1,
+					0
+				],
+				[
+					0,
+					0,
+					1
+				]
+			],
+			"auto_ground": false,
+			"kind": "accessory",
+			"id": 22,
+			"tag": "РД1",
+			"tag_prefix": "РД",
+			"position": [
+				700,
+				250
+			],
+			"world_pos": [
+				0.35,
+				1.35,
+				0.45
+			],
+			"recipe_id": "regulator",
+			"catalog_id": "regulator",
+			"accessory_class": "regulator",
+			"opening": 0,
+			"set_pressure_bar": 3.2,
+			"flow_nl_min": 550,
+			"valve_cv": 1,
+			"tube_od_mm": 6,
+			"port_name": "G1/8"
+		}
+	],
+	"wires": [
+		{
+			"id": 1,
+			"num": 1,
+			"a_id": 1,
+			"a_port": "out",
+			"b_id": 4,
+			"b_port": "1",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 2,
+			"num": 2,
+			"a_id": 4,
+			"a_port": "2",
+			"b_id": 2,
+			"b_port": "1",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 3,
+			"num": 3,
+			"a_id": 4,
+			"a_port": "3",
+			"b_id": 5,
+			"b_port": "1",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 4,
+			"num": 4,
+			"a_id": 5,
+			"a_port": "2",
+			"b_id": 3,
+			"b_port": "2",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 5,
+			"num": 5,
+			"a_id": 5,
+			"a_port": "3",
+			"b_id": 6,
+			"b_port": "1",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 6,
+			"num": 6,
+			"a_id": 6,
+			"a_port": "2",
+			"b_id": 7,
+			"b_port": "1",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 7,
+			"num": 7,
+			"a_id": 23,
+			"a_port": "out",
+			"b_id": 24,
+			"b_port": "1",
+			"od_mm": 8,
+			"id_mm": 6
+		},
+		{
+			"id": 8,
+			"num": 8,
+			"a_id": 24,
+			"a_port": "2",
+			"b_id": 10,
+			"b_port": "1",
+			"od_mm": 8,
+			"id_mm": 6
+		},
+		{
+			"id": 9,
+			"num": 9,
+			"a_id": 24,
+			"a_port": "3",
+			"b_id": 22,
+			"b_port": "1",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 10,
+			"num": 10,
+			"a_id": 10,
+			"a_port": "4",
+			"b_id": 11,
+			"b_port": "rod",
+			"od_mm": 8,
+			"id_mm": 6
+		},
+		{
+			"id": 11,
+			"num": 11,
+			"a_id": 10,
+			"a_port": "2",
+			"b_id": 12,
+			"b_port": "1",
+			"od_mm": 8,
+			"id_mm": 6
+		},
+		{
+			"id": 12,
+			"num": 12,
+			"a_id": 12,
+			"a_port": "2",
+			"b_id": 13,
+			"b_port": "1",
+			"od_mm": 8,
+			"id_mm": 6
+		},
+		{
+			"id": 13,
+			"num": 13,
+			"a_id": 13,
+			"a_port": "2",
+			"b_id": 11,
+			"b_port": "cap",
+			"od_mm": 8,
+			"id_mm": 6
+		},
+		{
+			"id": 14,
+			"num": 14,
+			"a_id": 12,
+			"a_port": "3",
+			"b_id": 14,
+			"b_port": "1",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 15,
+			"num": 15,
+			"a_id": 14,
+			"a_port": "2",
+			"b_id": 15,
+			"b_port": "1",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 16,
+			"num": 16,
+			"a_id": 15,
+			"a_port": "2",
+			"b_id": 16,
+			"b_port": "1",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 17,
+			"num": 17,
+			"a_id": 15,
+			"a_port": "3",
+			"b_id": 17,
+			"b_port": "1",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 18,
+			"num": 18,
+			"a_id": 13,
+			"a_port": "3",
+			"b_id": 18,
+			"b_port": "2",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 19,
+			"num": 19,
+			"a_id": 18,
+			"a_port": "1",
+			"b_id": 19,
+			"b_port": "1",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 20,
+			"num": 20,
+			"a_id": 19,
+			"a_port": "2",
+			"b_id": 21,
+			"b_port": "1",
+			"od_mm": 6,
+			"id_mm": 4
+		},
+		{
+			"id": 21,
+			"num": 21,
+			"a_id": 19,
+			"a_port": "3",
+			"b_id": 22,
+			"b_port": "2",
+			"od_mm": 6,
+			"id_mm": 4
+		}
+	]
+}

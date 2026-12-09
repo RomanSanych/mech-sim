@@ -3927,6 +3927,10 @@ func step(frame_dt: float) -> void:
 	elif _perf_ms_step > 4.5:
 		max_n = mini(max_n, 6)
 	var n := clampi(int(ceil(total / h)), 1, max_n)
+	# Устойчивость явного интегратора поршня важнее бюджета кадра: пневмопружина камеры
+	# k = A²·p/V даёт предел h < 2/ω. Ниже этого числа субшагов шток дребезжит.
+	var n_stab := clampi(int(ceil(total / _piston_stable_h())), 1, 60)
+	n = maxi(n, n_stab)
 	h = total / float(n)
 	_relief_latch.clear()
 	for _i in n:
@@ -3947,6 +3951,29 @@ func step(frame_dt: float) -> void:
 	_smooth_wire_pressure_vis()
 	_update_viz_max_over_smooth()
 	_perf_ms_step = float(Time.get_ticks_usec() - t0) * 0.001
+
+
+## Предельный шаг субшага для устойчивости поршня: пневмопружина камеры k = A²·p / V.
+## Явный Эйлер устойчив при h < 2/ω, ω = sqrt(k/m); берём половину предела (запас 2).
+func _piston_stable_h() -> float:
+	var h_min: float = 1.0
+	for el in elements:
+		if el == null or str(el.kind) != "cylinder" or not _sim_active_els.has(int(el.id)):
+			continue
+		var area: Vector3 = _areas(el)
+		var m: float = maxf(float(el.mass_kg), 0.02)
+		for channel in ["cap", "rod"]:
+			if not has_channel(el, channel):
+				continue
+			var a: float = area.x if channel == "cap" else area.y
+			if a <= 0.0:
+				continue
+			var p: float = maxf(el.p_cap if channel == "cap" else el.p_rod, ATM)
+			var v: float = maxf(a * _cylinder_dead_len_m(el), 1.5e-5)
+			var w: float = sqrt(a * a * p / v / m)
+			if w > 1.0e-9:
+				h_min = minf(h_min, 1.0 / w)
+	return maxf(h_min, 2.0e-5)
 
 
 ## 5/2 с auto_cycle: у связанного ПЦ у упоров переключает command_left (выдвинуть/задвинуть).
@@ -3977,18 +4004,36 @@ func _tick_auto_cycle_valves() -> void:
 func _auto_cycle_linked_cylinder(valve_el) -> Element:
 	if valve_el == null:
 		return null
-	# Порт 2 → cap, порт 4 → rod (типичный 5/2).
-	var wa: Wire = wire_on(int(valve_el.id), "2")
-	var wb: Wire = wire_on(int(valve_el.id), "4")
-	for w in [wa, wb]:
+	# Порт 2 → cap, порт 4 → rod (типичный 5/2). Сквозь переходник (junction@adapter),
+	# который ставится сам при разных Ø трубок, идём дальше — иначе реверс теряется.
+	var queue: Array = [[int(valve_el.id), "2"], [int(valve_el.id), "4"]]
+	var seen: Dictionary = {}
+	var guard: int = 0
+	while queue.size() > 0 and guard < 12:
+		guard += 1
+		var item: Array = queue.pop_front()
+		var eid: int = int(item[0])
+		var pname: String = str(item[1])
+		var w: Wire = wire_on(eid, pname)
 		if w == null:
 			continue
-		for eid in [int(w.a_id), int(w.b_id)]:
-			if eid == int(valve_el.id):
-				continue
-			var other := get_element(eid)
-			if other != null and str(other.kind) == "cylinder":
-				return other
+		var on_a: bool = int(w.a_id) == eid
+		var other_id: int = int(w.b_id) if on_a else int(w.a_id)
+		var other_port: String = str(w.b_port) if on_a else str(w.a_port)
+		var seen_key := "%d:%s" % [other_id, other_port]
+		if seen.has(seen_key):
+			continue
+		seen[seen_key] = true
+		var other := get_element(other_id)
+		if other == null:
+			continue
+		if str(other.kind) == "cylinder":
+			return other
+		if str(other.kind) == "junction" and str(other.junction_style) == "adapter":
+			for pinfo in Geom.ports(other):
+				var p2: String = str(pinfo["name"])
+				if p2 != other_port:
+					queue.append([other_id, p2])
 	return null
 
 
@@ -4228,6 +4273,15 @@ func _ensure_pressure_switch_ports(el: Element) -> void:
 func _ensure_accessory_ports(el: Element) -> void:
 	var vol := _accessory_port_vol(el)
 	var names := AccLib.port_names(el)
+	# Ресивер: смена числа отводов не должна создавать или уничтожать газ.
+	# Давление берём из уже накопленной массы и пересчитываем массы портов под новый объём порта.
+	var keep_p := -1.0
+	if str(el.accessory_class) == "reservoir" and not el.port_mass.is_empty():
+		var m_tot := 0.0
+		for key_m in el.port_mass.keys():
+			m_tot += float(el.port_mass[key_m])
+		var v_tot: float = maxf(float(el.volume_l), 0.05) * 0.001
+		keep_p = m_tot * R_AIR * gas_t / maxf(v_tot, 1.0e-9)
 	for name in names:
 		if not el.port_mass.has(name):
 			el.port_mass[name] = ATM * vol / (R_AIR * gas_t)
@@ -4235,6 +4289,10 @@ func _ensure_accessory_ports(el: Element) -> void:
 			el.port_press[name] = ATM
 		if not el.port_q.has(name):
 			el.port_q[name] = 0.0
+	if keep_p >= 0.0:
+		for name in names:
+			el.port_mass[name] = keep_p * vol / (R_AIR * gas_t)
+			el.port_press[name] = keep_p
 	var drop: Array = []
 	for key in el.port_mass.keys():
 		if names.find(str(key)) < 0:
@@ -4303,7 +4361,11 @@ func _accessory_port_vol(el: Element) -> float:
 
 func accessory_area(el: Element) -> float:
 	var open := clampf(float(el.opening), 0.0, 1.0)
-	var base := 1.2e-6 * clampf(float(el.valve_cv), 0.2, 4.0)
+	var cls_a: String = str(el.accessory_class)
+	var is_thr: bool = cls_a == "throttle" or cls_a == "throttle_fixed" \
+			or cls_a == "throttle_check" or cls_a == "throttle_check_fixed"
+	# Дроссели: верхний предел по каталогу (Ø12 → 5,5); у остальных классов прежний 4,0.
+	var base := 1.2e-6 * clampf(float(el.valve_cv), 0.2, 6.0 if is_thr else 4.0)
 	match str(el.accessory_class):
 		"throttle", "throttle_check":
 			# Полностью закрыт — герметично (иначе «утечка» на свободном порту и сдув запертой линии).
@@ -4316,8 +4378,10 @@ func accessory_area(el: Element) -> float:
 			return base * maxf(open * open, 0.08)
 		"check":
 			# Площадь из каталожного Qn (Nl/мин @ 6→5 бар), база G1/8 = 600.
+			# valve_cv в этом классе производный (qn/600) и в площади не участвует:
+			# иначе расход учитывается дважды и площадь растёт квадратично от Qn.
 			var qn: float = clampf(float(el.flow_nl_min), 10.0, 20000.0)
-			return base * clampf(qn / 600.0, 0.15, 8.0)
+			return 1.2e-6 * clampf(qn / 600.0, 0.05, 12.0)
 		"shuttle":
 			# Festo OS: Qn @ 6→5 бар, база G1/4 ≈ 1170.
 			var qn_s: float = clampf(float(el.flow_nl_min), 50.0, 20000.0)
@@ -4456,9 +4520,13 @@ func _accessory_throttle_check_flow(
 			pmap[k2] = ATM
 			mmap[k2] = m_atm
 		e2 = {"key": k2, "p": ATM}
-	var base: float = 1.2e-6 * clampf(float(el.valve_cv), 0.2, 4.0)
+	# Обводной КО: площадь по каталожному Qn (база G1/8 = 600 Nl/мин), как у класса check.
+	# valve_cv здесь производный от Qn (apply_throttle_catalog) — умножать второй раз нельзя:
+	# площадь росла бы пропорционально Qn² (на Ø12 — в 4 раза больше нужной).
+	# BYPASS_GAIN — рабочая величина (обводной канал шире дроссельного), не каталожная.
+	const BYPASS_GAIN := 2.2
 	var qn: float = clampf(float(el.flow_nl_min), 10.0, 20000.0)
-	var check_base: float = base * clampf(qn / 600.0, 0.15, 8.0) * 2.2
+	var check_base: float = 1.2e-6 * clampf(qn / 600.0, 0.15, 8.0) * BYPASS_GAIN
 	var spring_pa: float = clampf(float(el.crack_pressure_bar), 0.01, 5.0) * 1.0e5
 	var travel_pa: float = 0.30e5
 	var check_open: float = clampf(((p2 - p1) - spring_pa) / travel_pa, 0.0, 1.0)
@@ -5179,7 +5247,7 @@ func open_port_viz_q(el: Element, port: String) -> float:
 	if str(el.kind) == "accessory" and str(el.accessory_class) == "check":
 		if float(el.opening) <= 0.5:
 			return 0.0
-		var area_c: float = accessory_area(el)
+		var area_c: float = accessory_area(el) * clampf(float(el.opening), 0.0, 1.0)
 		if pname == "2" and wire_on(int(el.id), "1") != null:
 			var p1: float = float(el.port_press.get("1", ATM)) if el.get("port_press") != null else ATM
 			var mdot1: float = mass_flow(p1, ATM, area_c, gas_t)
@@ -5299,17 +5367,18 @@ func _open_port_atm_area(el: Element) -> float:
 		return a_fit * 0.9
 	var a_dev: float = accessory_area(el)
 	if el != null and str(el.accessory_class) == "reservoir":
-		# Отводы ресивера: не шире внутреннего прохода ×2 — иначе весь расход в открытую бобышку.
-		return clampf(a_fit * 0.35, a_dev * 0.8, a_dev * 2.0)
+		# Свободный отвод ресивера открыт в атмосферу: сечение фитинга, как у дросселя.
+		# Раньше сечение зажималось до 0,35·a_fit — ресивер держал 0,34 бар при открытой бобышке.
+		return a_fit
 	# Дроссель: свободный штуцер всегда открыт в атмосферу; игла только между 1↔2.
 	# Нельзя зажимать ATM-сечение иглой — иначе на выходе «залипает» давление и/или
 	# при почти закрытой игле clampf(a_fit, ≈0, ≈0) давал ложную картину.
 	var cls_atm: String = str(el.accessory_class) if el != null else ""
-	if cls_atm == "throttle" or cls_atm == "throttle_check" or cls_atm == "throttle_check_fixed":
-		if a_dev <= 1.0e-12:
-			# Игла закрыта: локальный объём свободного порта → ATM (линия за иглой не дует).
-			return a_fit * 0.45
-		return clampf(a_fit, a_dev * 0.5, a_dev * 2.5)
+	if cls_atm == "throttle" or cls_atm == "throttle_fixed" \
+			or cls_atm == "throttle_check" or cls_atm == "throttle_check_fixed":
+		# Свободный штуцер открыт в атмосферу: сечение фитинга, игла на него не влияет.
+		# Раньше сечение зажималось до 2,5·площади иглы — порт держал 1,3…1,8 бар.
+		return a_fit
 	return clampf(a_fit, a_dev * 0.5, a_dev * 2.5)
 
 

@@ -200,6 +200,8 @@ static func fitting_scale(thread: String, tube_od_mm: float) -> float:
 			t = 1.7
 		"G3/4":
 			t = 2.05
+		"G1":
+			t = 2.4
 		_:
 			t = 1.0
 	var od_f: float = clampf(snap_tube_od(tube_od_mm) / 6.0, 0.7, 1.55)

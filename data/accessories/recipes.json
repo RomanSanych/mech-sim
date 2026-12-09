@@ -9,7 +9,9 @@
 			"tag_prefix": "ДР",
 			"ports": ["1", "2"],
 			"opening": 0.5,
-			"valve_cv": 1.0
+			"valve_cv": 1.0,
+			"flow_nl_min": 400.0,
+			"note": "G1/8 · Ø6: Qn 400 Nl/мин @6→5 бар при 100 %; площадь прохода ∝ open²"
 		},
 		{
 			"id": "throttle_fixed",
@@ -19,7 +21,9 @@
 			"tag_prefix": "ДР",
 			"ports": ["1", "2"],
 			"opening": 0.45,
-			"valve_cv": 0.8
+			"valve_cv": 0.8,
+			"flow_nl_min": 400.0,
+			"note": "Фиксированное сечение: opening 0,45 из рецепта (площадь ≈ 20 % от полной), винта нет"
 		},
 		{
 			"id": "check",

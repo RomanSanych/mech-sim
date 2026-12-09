@@ -4210,7 +4210,7 @@ func _add_accessory_params(box: VBoxContainer, el) -> void:
 		var thr_od: float = float(el.tube_od_mm) if el.get("tube_od_mm") != null else 6.0
 		for i in thr_rows.size():
 			var trow: Dictionary = thr_rows[i] as Dictionary
-			thr_cat.add_item(str(trow.get("label", "")), i)
+			thr_cat.add_item("%s · %.0f Nl/мин" % [str(trow.get("label", "")), float(trow.get("flow", 0.0))], i)
 			if absf(float(trow.get("tube_od_mm", 0.0)) - thr_od) < 0.15:
 				thr_sel = i
 		thr_cat.select(thr_sel)
@@ -4599,12 +4599,12 @@ func _add_accessory_params(box: VBoxContainer, el) -> void:
 		qn.custom_minimum_size = Vector2(220, 28)
 		qn.value_changed.connect(func(v):
 			el.flow_nl_min = clampf(float(v), 10.0, 20000.0)
-			el.valve_cv = clampf(float(el.flow_nl_min) / 600.0, 0.2, 4.0)
+			el.valve_cv = clampf(float(el.flow_nl_min) / 600.0, 0.05, 12.0)
 			_scheme_changed()
 		)
 		box.add_child(_menu_labeled("Расход Qn, Nl/мин (6→5 бар)", qn))
 		var hint := Label.new()
-		hint.text = "Qn — пропуск в открытом состоянии; давление открытия — пружина/седло"
+		hint.text = "Qn — пропуск в открытом состоянии; давление открытия — пружина/седло.\nОткрытие непрерывное: 0 при Δp ≤ давления открытия, полное при +0,3 бар сверх него; гистерезиса и утечки в закрытом состоянии нет."
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.add_theme_color_override("font_color", UiTheme.paper_muted())
 		box.add_child(hint)

@@ -5,7 +5,11 @@ extends RefCounted
 
 const DIMS_PATH := "res://refs/cad/camozzi/dims.json"
 
+const CsgBake = preload("res://scripts/view3d/csg_bake.gd")
+
+## Каталог материалов (ключ → StandardMaterial3D) и мешей (ключ → Mesh).
 static var _mats := {}
+static var _meshes := {}
 static var _dims: Dictionary = {}
 
 
@@ -20,8 +24,201 @@ static func dims() -> Dictionary:
 	return _dims
 
 
+
 static func mm(v: float) -> float:
 	return v * 0.001
+
+
+## Каталог мешей: один меш на ключ — модели не пересоздают геометрию.
+static func mesh(key: String, build: Callable) -> Mesh:
+	if _meshes.has(key):
+		return _meshes[key] as Mesh
+	var m: Mesh = build.call() as Mesh
+	if m != null:
+		_meshes[key] = m
+	return m
+
+
+static func cyl_mesh(radius: float, length: float, segs: int) -> CylinderMesh:
+	var r: float = maxf(radius, 0.00005)
+	var h: float = maxf(length, 0.0004)
+	var s: int = maxi(segs, 6)
+	var key: String = "cyl|%.5f|%.5f|%d" % [r, h, s]
+	if _meshes.has(key):
+		return _meshes[key] as CylinderMesh
+	var m := CylinderMesh.new()
+	m.top_radius = r
+	m.bottom_radius = r
+	m.height = h
+	m.radial_segments = s
+	_meshes[key] = m
+	return m
+
+
+static func frustum_mesh(r_top: float, r_bottom: float, height: float, segs: int) -> CylinderMesh:
+	var key: String = "frus|%.5f|%.5f|%.5f|%d" % [r_top, r_bottom, height, segs]
+	if _meshes.has(key):
+		return _meshes[key] as CylinderMesh
+	var m := CylinderMesh.new()
+	m.top_radius = r_top
+	m.bottom_radius = r_bottom
+	m.height = height
+	m.radial_segments = segs
+	_meshes[key] = m
+	return m
+
+
+static func box_mesh(size: Vector3) -> BoxMesh:
+	var key: String = "box|%.5f|%.5f|%.5f" % [size.x, size.y, size.z]
+	if _meshes.has(key):
+		return _meshes[key] as BoxMesh
+	var m := BoxMesh.new()
+	m.size = size
+	_meshes[key] = m
+	return m
+
+
+static func sphere_mesh(radius: float, radial: int = 20, rings: int = 12) -> SphereMesh:
+	var key: String = "sph|%.5f|%d|%d" % [radius, radial, rings]
+	if _meshes.has(key):
+		return _meshes[key] as SphereMesh
+	var m := SphereMesh.new()
+	m.radius = radius
+	m.height = radius * 2.0
+	m.radial_segments = radial
+	m.rings = rings
+	_meshes[key] = m
+	return m
+
+
+static func torus_mesh(inner: float, outer: float, rings: int, ring_segments: int) -> TorusMesh:
+	var key: String = "tor|%.5f|%.5f|%d|%d" % [inner, outer, rings, ring_segments]
+	if _meshes.has(key):
+		return _meshes[key] as TorusMesh
+	var m := TorusMesh.new()
+	m.inner_radius = inner
+	m.outer_radius = outer
+	m.rings = rings
+	m.ring_segments = ring_segments
+	_meshes[key] = m
+	return m
+
+
+## Пружина из каталога: длины квантуются до 0,05 мм, чтобы анимация не плодила меши.
+static func spring_mesh(x0: float, x1: float, coil_r: float, wire_r: float, turns: int) -> Mesh:
+	var a: float = snappedf(x0, 0.00005)
+	var b: float = snappedf(x1, 0.00005)
+	var key: String = "spring|%.5f|%.5f|%.5f|%.5f|%d" % [a, b, coil_r, wire_r, turns]
+	if _meshes.has(key):
+		return _meshes[key] as Mesh
+	var m: ArrayMesh = helix_spring_mesh(a, b, coil_r, wire_r, turns)
+	_meshes[key] = m
+	return m
+
+
+## Обойма цанги (реф: светлая никелевая полоса на торце) — общая для ОК и дросселя с ОК.
+static func pushin_collar() -> StandardMaterial3D:
+	return mat("pp_pushin_collar", Color(0.78, 0.79, 0.81), 0.5, 0.16)
+
+
+## Синее пластиковое кольцо цанги (реф: приглушённый синий) — общее.
+static func pushin_collet() -> StandardMaterial3D:
+	return mat("pp_pushin_collet", Color(0.24, 0.42, 0.58), 0.06, 0.52)
+
+
+
+## Спиральная пружина вдоль оси X — общий построитель (цилиндр, ОК, дроссель с ОК).
+static func helix_spring_mesh(x0: float, x1: float, coil_r: float, wire_r: float, turns: int) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var span := x1 - x0
+	if span < 1e-5 or coil_r < 1e-5 or wire_r < 1e-5 or turns < 1:
+		return mesh
+	var segs_per_turn := 14
+	var n_pts: int = turns * segs_per_turn + 1
+	var sides := 6
+	var pts := PackedVector3Array()
+	pts.resize(n_pts)
+	for i in n_pts:
+		var t: float = float(i) / float(n_pts - 1)
+		var ang: float = t * float(turns) * TAU
+		pts[i] = Vector3(x0 + span * t, coil_r * cos(ang), coil_r * sin(ang))
+
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var indices := PackedInt32Array()
+	var tangents: Array = []
+	for i in n_pts:
+		var tg: Vector3
+		if i == 0:
+			tg = (pts[1] - pts[0]).normalized()
+		elif i == n_pts - 1:
+			tg = (pts[i] - pts[i - 1]).normalized()
+		else:
+			tg = (pts[i + 1] - pts[i - 1]).normalized()
+		if tg.length_squared() < 1e-10:
+			tg = Vector3.RIGHT
+		tangents.append(tg)
+
+	var n0 := Vector3.UP
+	var t0: Vector3 = tangents[0]
+	if absf(t0.dot(n0)) > 0.92:
+		n0 = Vector3.FORWARD
+	var binorm: Vector3 = t0.cross(n0).normalized()
+	var normal: Vector3 = binorm.cross(t0).normalized()
+	for i in n_pts:
+		var ti: Vector3 = tangents[i]
+		if i > 0:
+			var tprev: Vector3 = tangents[i - 1]
+			var axis: Vector3 = tprev.cross(ti)
+			if axis.length_squared() > 1e-10:
+				var basis := Basis(axis.normalized(), tprev.angle_to(ti))
+				normal = basis * normal
+				binorm = ti.cross(normal).normalized()
+				normal = binorm.cross(ti).normalized()
+			else:
+				binorm = ti.cross(normal).normalized()
+				if binorm.length_squared() < 1e-10:
+					binorm = Vector3.FORWARD
+			normal = binorm.cross(ti).normalized()
+		var v_base := verts.size()
+		for s in sides:
+			var ang: float = TAU * float(s) / float(sides)
+			var dir: Vector3 = (normal * cos(ang) + binorm * sin(ang)).normalized()
+			verts.append(pts[i] + dir * wire_r)
+			norms.append(dir)
+		if i > 0:
+			var prev := v_base - sides
+			for s in sides:
+				var s1 := (s + 1) % sides
+				indices.append(prev + s)
+				indices.append(v_base + s)
+				indices.append(v_base + s1)
+				indices.append(prev + s)
+				indices.append(v_base + s1)
+				indices.append(prev + s1)
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_INDEX] = indices
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## Позиционное обозначение над 3D-моделью (скрыто по умолчанию, как у датчиков).
+static func add_tag(parent: Node3D, text: String, y: float) -> Label3D:
+	var tag := Label3D.new()
+	tag.name = "Tag"
+	tag.text = text
+	tag.font_size = 18
+	tag.pixel_size = 0.00028
+	tag.modulate = Color(0.15, 0.17, 0.2)
+	tag.position = Vector3(0.0, y, 0.0)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.visible = false
+	parent.add_child(tag)
+	return tag
 
 
 static func mat(key: String, color: Color, metallic: float, rough: float) -> StandardMaterial3D:
@@ -322,11 +519,10 @@ static func _link_button_stem(spool: Node3D, face_x: float, sign: float, axis: S
 	spool.add_child(link)
 
 
+
 static func box(parent: Node, size: Vector3, center: Vector3, mat: Material, role: String) -> void:
 	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mi.mesh = mesh
+	mi.mesh = box_mesh(size)
 	mi.position = center
 	mi.material_override = mat
 	mi.set_meta("xray_role", role)
@@ -335,12 +531,7 @@ static func box(parent: Node, size: Vector3, center: Vector3, mat: Material, rol
 
 static func cyl(parent: Node, radius: float, length: float, center: Vector3, axis: String, mat: Material, segs: int, role: String) -> void:
 	var mi := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = maxf(length, 0.0004)
-	mesh.radial_segments = maxi(segs, 6)
-	mi.mesh = mesh
+	mi.mesh = cyl_mesh(radius, length, segs)
 	mi.position = center
 	mi.material_override = mat
 	mi.set_meta("xray_role", role)
@@ -351,15 +542,10 @@ static func cyl(parent: Node, radius: float, length: float, center: Vector3, axi
 ## O-ring: тор с круглым сечением. shaft_r — радиус вала под кольцом, tube_r — радиус сечения.
 static func oring(parent: Node, shaft_r: float, tube_r: float, center: Vector3, axis: String, mat: Material) -> void:
 	var mi := MeshInstance3D.new()
-	var mesh := TorusMesh.new()
 	var major := shaft_r + tube_r
 	var minor := maxf(tube_r, 0.00015)
 	# Godot TorusMesh: inner/outer — крайние радиусы от оси тора.
-	mesh.inner_radius = maxf(major - minor, 0.0001)
-	mesh.outer_radius = major + minor
-	mesh.rings = 14
-	mesh.ring_segments = 22
-	mi.mesh = mesh
+	mi.mesh = torus_mesh(maxf(major - minor, 0.0001), major + minor, 14, 22)
 	mi.position = center
 	mi.material_override = mat
 	mi.set_meta("xray_role", "internal")
@@ -377,7 +563,6 @@ static func oring(parent: Node, shaft_r: float, tube_r: float, center: Vector3, 
 ## Усечённый конус: r_near у корпуса/предыдущего сегмента, r_far — наружный конец.
 static func frustum(parent: Node, r_near: float, r_far: float, length: float, center: Vector3, axis: String, mat: Material, segs: int, role: String) -> void:
 	var mi := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
 	# _orient("x"): +Y → −X (Z+90°). Для ±X наружный конец = top при "−x", bottom при "+x".
 	# Для ±Y/±Z наружный при "−*" = bottom (без зеркала оси).
 	var ax: String = str(axis)
@@ -385,27 +570,196 @@ static func frustum(parent: Node, r_near: float, r_far: float, length: float, ce
 	var a: String = ax.substr(1) if neg else ax
 	var r_out: float = maxf(r_far, 0.0002)
 	var r_in: float = maxf(r_near, 0.0002)
+	var r_top: float = r_out
+	var r_bot: float = r_in
 	if a == "x":
-		if neg:
-			mesh.top_radius = r_out
-			mesh.bottom_radius = r_in
-		else:
-			mesh.top_radius = r_in
-			mesh.bottom_radius = r_out
+		if not neg:
+			r_top = r_in
+			r_bot = r_out
 	elif neg:
-		mesh.top_radius = r_in
-		mesh.bottom_radius = r_out
-	else:
-		mesh.top_radius = r_out
-		mesh.bottom_radius = r_in
-	mesh.height = maxf(length, 0.0004)
-	mesh.radial_segments = maxi(segs, 8)
-	mi.mesh = mesh
+		r_top = r_in
+		r_bot = r_out
+	mi.mesh = frustum_mesh(r_top, r_bot, maxf(length, 0.0004), maxi(segs, 8))
 	mi.position = center
 	mi.material_override = mat
 	mi.set_meta("xray_role", role)
 	_orient(mi, axis)
 	parent.add_child(mi)
+
+
+## Накатка по образующей цилиндра (ось Y): только зубцы, выступающие из детали.
+## Основа — цилиндр самой детали, поэтому совпадающих поверхностей нет.
+## Геометрия запекается один раз на (радиус, высота, число зубцов) и берётся из каталога.
+static func add_knurl(
+	parent: Node, radius: float, height: float, center: Vector3, teeth: int, mat: Material, role: String
+) -> void:
+	var key: String = "knurl|%.5f|%.5f|%d" % [radius, height, teeth]
+	CsgBake.attach_cached(parent, key, func() -> CSGCombiner3D:
+		var comb := CSGCombiner3D.new()
+		var tooth_w: float = TAU * radius / float(teeth) * 0.5
+		var tooth_d: float = radius * 0.14
+		for i in teeth:
+			var a: float = TAU * float(i) / float(teeth)
+			var tooth := CsgBake.box(Vector3(tooth_d * 2.0, height, tooth_w), Vector3.ZERO)
+			tooth.position = Vector3(cos(a), 0.0, sin(a)) * radius
+			tooth.rotation = Vector3(0.0, -a, 0.0)
+			comb.add_child(tooth)
+		return comb
+	, mat, role, Transform3D(Basis.IDENTITY, center))
+
+
+## Цанговые торцы — общие для ОК и дросселя с ОК: обойма + цанговое кольцо с раструбом.
+## Геометрия запекается один раз на (полудлина, масштаб) и берётся из каталога.
+## Обойма заходит в торец корпуса, а кольцо — в обойму на 0,6 мм: совпадающих плоскостей
+## нет, иначе в рентгене (корпус без отсечения задних граней) они мерцают.
+## Возвращает наружную длину сборки от торца корпуса.
+static func add_pushin_ends(
+	parent: Node, half_len: float, y: float, fit_scale: float,
+	collar_mat: Material, collet_mat: Material
+) -> float:
+	var xf := Transform3D(Basis.IDENTITY, Vector3(0.0, y, 0.0))
+	var key_base: String = "ends|%.5f|%.5f" % [half_len, fit_scale]
+	CsgBake.attach_cached(
+		parent, key_base + "|collar", _ends_collar_builder(half_len, fit_scale),
+		collar_mat, "shell", xf
+	)
+	CsgBake.attach_cached(
+		parent, key_base + "|collet", _ends_collet_builder(half_len, fit_scale),
+		collet_mat, "shell", xf
+	)
+	return (mm(4.0) + mm(8.0)) * fit_scale
+
+
+## Один цанговый торец вдоль +Y (вертикальные порты): те же размеры и каталог мешей, что у
+## add_pushin_ends. Возвращает наружный торец сборки (от него порт ставят с отступом под трубку).
+static func add_pushin_end_y(
+	parent: Node, origin: Vector3, fit_scale: float,
+	collar_mat: Material, collet_mat: Material
+) -> Vector3:
+	var xf := Transform3D(Basis(Vector3(0.0, 0.0, 1.0), PI * 0.5), origin)
+	var key_base: String = "end_y|%.5f" % fit_scale
+	CsgBake.attach_cached(parent, key_base + "|collar", _end_collar_builder(fit_scale), collar_mat, "shell", xf)
+	CsgBake.attach_cached(parent, key_base + "|collet", _end_collet_builder(fit_scale), collet_mat, "shell", xf)
+	return origin + Vector3(0.0, (mm(4.0) + mm(8.0)) * fit_scale, 0.0)
+
+
+## Один цанговый торец вдоль ±X (боковые порты): те же размеры и каталог мешей, что у
+## add_pushin_end_y. sign = +1 — торец смотрит в +X, −1 — в −X. Возвращает наружный торец сборки.
+static func add_pushin_end_x(
+	parent: Node, origin: Vector3, fit_scale: float,
+	collar_mat: Material, collet_mat: Material, sign: float = 1.0
+) -> Vector3:
+	var s: float = 1.0 if sign >= 0.0 else -1.0
+	var basis: Basis = Basis.IDENTITY if s > 0.0 else Basis(Vector3(0.0, 1.0, 0.0), PI)
+	var xf := Transform3D(basis, origin)
+	var key_base: String = "end_y|%.5f" % fit_scale
+	CsgBake.attach_cached(parent, key_base + "|collar", _end_collar_builder(fit_scale), collar_mat, "shell", xf)
+	CsgBake.attach_cached(parent, key_base + "|collet", _end_collet_builder(fit_scale), collet_mat, "shell", xf)
+	return origin + Vector3(s * (mm(4.0) + mm(8.0)) * fit_scale, 0.0, 0.0)
+
+
+static func _end_collar_builder(fit_scale: float) -> Callable:
+	return func() -> CSGCombiner3D:
+		var comb := CSGCombiner3D.new()
+		var d: Dictionary = _pushin_dims(fit_scale)
+		var collar_h: float = float(d["collar_h"])
+		var ov: float = float(d["ov"])
+		var c_h: float = collar_h + ov
+		var c_cx: float = (collar_h - ov) * 0.5
+		comb.add_child(CsgBake.cyl(float(d["collar_r"]), c_h, Vector3(c_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_UNION, 24))
+		comb.add_child(CsgBake.cyl(float(d["collar_bore"]), c_h + mm(0.6), Vector3(c_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_SUBTRACTION, 16))
+		return comb
+
+
+static func _end_collet_builder(fit_scale: float) -> Callable:
+	return func() -> CSGCombiner3D:
+		var comb := CSGCombiner3D.new()
+		var d: Dictionary = _pushin_dims(fit_scale)
+		var collar_h: float = float(d["collar_h"])
+		var collar_bore: float = float(d["collar_bore"])
+		var blue_in_h: float = float(d["blue_in_h"])
+		var blue_mid_h: float = float(d["blue_mid_h"])
+		var blue_tip_h: float = float(d["blue_tip_h"])
+		var ov: float = float(d["ov"])
+		var bi_h: float = blue_in_h + ov
+		var bi_cx: float = collar_h - ov + blue_in_h * 0.5
+		var bm_cx: float = collar_h + blue_in_h + blue_mid_h * 0.5
+		var bt_cx: float = collar_h + blue_in_h + blue_mid_h + blue_tip_h * 0.5
+		comb.add_child(CsgBake.cyl(float(d["blue_in_r"]), bi_h, Vector3(bi_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_UNION, 26))
+		comb.add_child(CsgBake.cyl(float(d["blue_mid_r"]), blue_mid_h, Vector3(bm_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_UNION, 26))
+		comb.add_child(CsgBake.cyl(float(d["blue_tip_r"]), blue_tip_h, Vector3(bt_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_UNION, 26))
+		comb.add_child(CsgBake.cyl(collar_bore, bi_h + mm(0.4), Vector3(bi_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_SUBTRACTION, 16))
+		comb.add_child(CsgBake.cyl(float(d["blue_mid_bore"]), blue_mid_h + mm(0.4), Vector3(bm_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_SUBTRACTION, 16))
+		comb.add_child(CsgBake.cyl(float(d["blue_tip_bore"]), blue_tip_h + mm(0.4), Vector3(bt_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_SUBTRACTION, 18))
+		return comb
+
+
+## Размеры цангового торца — общие для парных (add_pushin_ends) и одиночного (add_pushin_end_y).
+static func _pushin_dims(fit_scale: float) -> Dictionary:
+	return {
+		"collar_h": mm(4.0) * fit_scale,
+		"collar_r": mm(11.5) * fit_scale,
+		"collar_bore": mm(4.4) * fit_scale,
+		"blue_in_h": mm(3.0) * fit_scale,
+		"blue_mid_h": mm(3.8) * fit_scale,
+		"blue_tip_h": mm(1.2) * fit_scale,
+		"blue_in_r": mm(13.4) * fit_scale,
+		"blue_mid_r": mm(14.0) * fit_scale,
+		"blue_tip_r": mm(12.6) * fit_scale,
+		"blue_mid_bore": mm(5.0) * fit_scale,
+		"blue_tip_bore": mm(6.2) * fit_scale,
+		"ov": mm(0.6),
+	}
+
+
+static func _ends_collar_builder(half_len: float, fit_scale: float) -> Callable:
+	return func() -> CSGCombiner3D:
+		var comb := CSGCombiner3D.new()
+		var dims_c: Dictionary = _pushin_dims(fit_scale)
+		var collar_h: float = float(dims_c["collar_h"])
+		var collar_r: float = float(dims_c["collar_r"])
+		var collar_bore: float = float(dims_c["collar_bore"])
+		# Заход в торец корпуса — внутренний торец обоймы прячется в стенке.
+		var ov: float = float(dims_c["ov"])
+		var c_h: float = collar_h + ov
+		for sgn in [-1.0, 1.0]:
+			var s: float = float(sgn)
+			var c_cx: float = s * (half_len + (collar_h - ov) * 0.5)
+			comb.add_child(CsgBake.cyl(collar_r, c_h, Vector3(c_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_UNION, 24))
+			comb.add_child(CsgBake.cyl(collar_bore, c_h + mm(0.6), Vector3(c_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_SUBTRACTION, 16))
+		return comb
+
+
+static func _ends_collet_builder(half_len: float, fit_scale: float) -> Callable:
+	return func() -> CSGCombiner3D:
+		var comb := CSGCombiner3D.new()
+		var dims_k: Dictionary = _pushin_dims(fit_scale)
+		var collar_h: float = float(dims_k["collar_h"])
+		var collar_bore: float = float(dims_k["collar_bore"])
+		var blue_in_h: float = float(dims_k["blue_in_h"])
+		var blue_mid_h: float = float(dims_k["blue_mid_h"])
+		var blue_tip_h: float = float(dims_k["blue_tip_h"])
+		var blue_in_r: float = float(dims_k["blue_in_r"])
+		var blue_mid_r: float = float(dims_k["blue_mid_r"])
+		var blue_tip_r: float = float(dims_k["blue_tip_r"])
+		var blue_mid_bore: float = float(dims_k["blue_mid_bore"])
+		var blue_tip_bore: float = float(dims_k["blue_tip_bore"])
+		# Заход в обойму — внутренний торец кольца прячется в обойме.
+		var ov: float = float(dims_k["ov"])
+		var bi_h: float = blue_in_h + ov
+		for sgn in [-1.0, 1.0]:
+			var s: float = float(sgn)
+			var face: float = s * half_len
+			var bi_cx: float = face + s * (collar_h - ov + blue_in_h * 0.5)
+			var bm_cx: float = face + s * (collar_h + blue_in_h + blue_mid_h * 0.5)
+			var bt_cx: float = face + s * (collar_h + blue_in_h + blue_mid_h + blue_tip_h * 0.5)
+			comb.add_child(CsgBake.cyl(blue_in_r, bi_h, Vector3(bi_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_UNION, 26))
+			comb.add_child(CsgBake.cyl(blue_mid_r, blue_mid_h, Vector3(bm_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_UNION, 26))
+			comb.add_child(CsgBake.cyl(blue_tip_r, blue_tip_h, Vector3(bt_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_UNION, 26))
+			comb.add_child(CsgBake.cyl(collar_bore, bi_h + mm(0.4), Vector3(bi_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_SUBTRACTION, 16))
+			comb.add_child(CsgBake.cyl(blue_mid_bore, blue_mid_h + mm(0.4), Vector3(bm_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_SUBTRACTION, 16))
+			comb.add_child(CsgBake.cyl(blue_tip_bore, blue_tip_h + mm(0.4), Vector3(bt_cx, 0.0, 0.0), "x", CSGShape3D.OPERATION_SUBTRACTION, 18))
+		return comb
 
 
 ## af — размер «под ключ» (across flats). Circumradius = AF / √3.

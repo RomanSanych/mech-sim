@@ -23,18 +23,14 @@ static func build(parent: Node3D, el) -> Dictionary:
 	var body_d: float = Parts.mm(18.0) * body_s
 	var fillet_r: float = Parts.mm(3.0) * body_s
 	var black := Parts.black()
-	var fit_total: float = Parts.mm(27.0) * fit_scale
-	# Глубже в корпус — хвостовик штуцера входит в канал, без зазора.
-	var embed: float = fit_total * 0.55
-	_build_body_csg(parent, fixed, body_l, body_h, body_d, fillet_r, embed, black, body_s)
-	var tip_l: Vector3 = Parts.add_fitting(
-		parent, Vector3(-body_l * 0.5 + embed, 0.0, 0.0), "-x", fit_scale, true
+	# Торцы — общие с ОК и дросселем с ОК: тот же построитель и каталог мешей.
+	var end_len: float = Parts.add_pushin_ends(
+		parent, body_l * 0.5, 0.0, fit_scale, Parts.pushin_collar(), Parts.pushin_collet()
 	)
-	var tip_r: Vector3 = Parts.add_fitting(
-		parent, Vector3(body_l * 0.5 - embed, 0.0, 0.0), "x", fit_scale, true
-	)
-	info["ports"]["1"] = tip_l
-	info["ports"]["2"] = tip_r
+	_build_body_csg(parent, fixed, body_l, body_h, body_d, fillet_r, 0.0, black, body_s)
+	# Порты — в цанговых кольцах: трубка садится в цангу.
+	info["ports"]["1"] = Vector3(-body_l * 0.5 - end_len + Parts.mm(1.2) * body_s, 0.0, 0.0)
+	info["ports"]["2"] = Vector3(body_l * 0.5 + end_len - Parts.mm(1.2) * body_s, 0.0, 0.0)
 	info["dirs"]["1"] = Vector3.LEFT
 	info["dirs"]["2"] = Vector3.RIGHT
 	if not fixed:
@@ -65,15 +61,40 @@ static func apply_opening(root: Node3D, el) -> void:
 		return
 	var open: float = clampf(float(el.opening), 0.0, 1.0)
 	var body_s: float = float(root.get_meta("body_s", 1.0))
-	var travel: float = Parts.mm(5.0) * body_s
 	var screw: Node3D = root.get_node_or_null("ThrottleScrew") as Node3D
 	if screw == null:
 		return
 	var y0: float = float(screw.get_meta("y0", screw.position.y))
 	screw.set_meta("y0", y0)
-	screw.position.y = y0 - (1.0 - open) * travel
+	var tip0: float = float(screw.get_meta("tip_y0", Parts.mm(0.5) * body_s))
+	screw.set_meta("tip_y0", tip0)
+	# Кончик иглы — по закону площади open², а не линейный ход.
+	screw.position.y = y0 + (_needle_tip_y(open, body_s) - tip0)
 	# Правая резьба: закрытие (opening↓) — по часовой сверху на шляпку (−Y в Godot).
 	screw.rotation_degrees = Vector3(0.0, -(1.0 - open) * 900.0, 0.0)
+
+
+## Высота кончика иглы над осью канала (м) при данном открытии.
+## Игла шире канала, поэтому проход — часть круга канала ниже кончика.
+## Подбираем высоту так, чтобы эта доля равнялась open² — как площадь в физике.
+static func _needle_tip_y(open: float, body_s: float) -> float:
+	var r: float = Parts.mm(3.0) * body_s
+	if open <= 0.0:
+		return -r
+	if open >= 1.0:
+		return r
+	var target: float = open * open
+	var lo: float = -r
+	var hi: float = r
+	for _i in 40:
+		var mid: float = 0.5 * (lo + hi)
+		var frac: float = 0.5 + asin(clampf(mid / r, -1.0, 1.0)) / PI \
+				+ mid * sqrt(maxf(r * r - mid * mid, 0.0)) / (PI * r * r)
+		if frac < target:
+			lo = mid
+		else:
+			hi = mid
+	return 0.5 * (lo + hi)
 
 
 static func pick_screw(root: Node3D, origin: Vector3, dir: Vector3) -> bool:
@@ -147,11 +168,8 @@ static func _build_body_csg(
 ## Латунный винт: круглая шляпка с углублением под прямой шлиц; стержень Ø = канал.
 static func _screw_brass() -> StandardMaterial3D:
 	# Не Parts.brass() (0.94/0.26) — на CSG-шляпке даёт «залитый» хром.
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.72, 0.55, 0.24)
-	m.metallic = 0.68
-	m.roughness = 0.48
-	return m
+	# Материал из каталога: не пересоздаётся на каждый экземпляр.
+	return Parts.mat("pp_screw_brass", Color(0.72, 0.55, 0.24), 0.68, 0.48)
 
 
 static func _build_brass_screw(parent: Node, body_h: float, body_s: float = 1.0) -> void:
@@ -160,7 +178,8 @@ static func _build_brass_screw(parent: Node, body_h: float, body_s: float = 1.0)
 	var head_r: float = Parts.mm(5.5) * body_s
 	var head_h: float = Parts.mm(5.0) * body_s
 	# Радиус вертикального канала в корпусе (CSG SUB по Y).
-	var shaft_r: float = Parts.mm(3.4) * body_s
+	# Радиус иглы чуть меньше колодца (3,4 мм): совпадающих поверхностей нет — иначе z-fighting.
+	var shaft_r: float = Parts.mm(3.1) * body_s
 	var nut_h: float = Parts.mm(2.2) * body_s
 	var nut_y: float = base_y + Parts.mm(1.2) * body_s
 	Parts.cyl(parent, Parts.mm(6.5) * body_s, nut_h, Vector3(0.0, nut_y, 0.0), "y", brass, 16, "control")
@@ -186,7 +205,9 @@ static func _build_brass_screw(parent: Node, body_h: float, body_s: float = 1.0)
 	CsgBake.attach(screw, head_csg, brass, "control")
 	# Стержень: в закрытом чуть ниже оси канала (не чрезмерно).
 	var tip_y: float = -screw.position.y + Parts.mm(0.5) * body_s
-	var shaft_top: float = 0.0
+	screw.set_meta("tip_y0", Parts.mm(0.5) * body_s)
+	# Стержень входит в шляпку на 0,3 мм — без совпадающих торцов.
+	var shaft_top: float = Parts.mm(0.3) * body_s
 	var shaft_bot: float = tip_y
 	var shaft_h: float = maxf(shaft_top - shaft_bot, Parts.mm(1.0) * body_s)
 	var shaft_mid: float = 0.5 * (shaft_top + shaft_bot)

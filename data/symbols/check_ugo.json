@@ -4,6 +4,7 @@
     "scale":  0.2,
     "ball_r":  8,
     "ball_open_dx":  5,
+    "seat_apex_x":  -11.36,
     "spring_h":  10.67,
     "spring_len_closed":  7,
     "spring_len_open":  4.5,

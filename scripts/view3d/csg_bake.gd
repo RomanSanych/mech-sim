@@ -1,5 +1,8 @@
 class_name CsgBake
 extends RefCounted
+## Каталог запечённых CSG: одинаковая геометрия не пересчитывается.
+
+static var _baked_meshes: Dictionary = {}
 ## CSG → MeshInstance3D.
 ## Документация Godot 4: mesh CSG обновляется с задержкой в 1 кадр.
 ## Всегда ждём process_frame, затем `_update_shape` + `bake_static_mesh()`.
@@ -32,6 +35,44 @@ static func cyl(
 		_:
 			n.rotation_degrees = Vector3.ZERO
 	return n
+
+
+static func sphere(
+	radius: float, center: Vector3,
+	op: CSGShape3D.Operation = CSGShape3D.OPERATION_UNION, sides: int = 24
+) -> CSGSphere3D:
+	var n := CSGSphere3D.new()
+	n.radius = radius
+	n.position = center
+	n.operation = op
+	n.radial_segments = sides
+	n.rings = maxi(sides / 2, 6)
+	return n
+
+
+## Запечённая сборка из каталога: одинаковая геометрия не пересчитывается.
+## build — Callable, возвращающий CSGCombiner3D в канонических координатах;
+## xform ставит готовый меш на место.
+static func attach_cached(
+	parent: Node, key: String, build: Callable, mat: Material, role: String,
+	xform: Transform3D = Transform3D.IDENTITY
+) -> void:
+	if _baked_meshes.has(key):
+		var mi := MeshInstance3D.new()
+		mi.name = "Mesh_%s" % role
+		mi.mesh = _baked_meshes[key] as Mesh
+		mi.material_override = mat
+		mi.set_meta("xray_role", role)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.transform = xform
+		parent.add_child(mi)
+		return
+	var comb: CSGCombiner3D = build.call() as CSGCombiner3D
+	if comb == null:
+		return
+	comb.transform = xform
+	comb.set_meta("_csg_cache_key", key)
+	attach(parent, comb, mat, role)
 
 
 ## Собирает CSG в дереве, запекает в MeshInstance, удаляет CSG.
@@ -114,6 +155,8 @@ static func _bake_to_mi(parent: Node, combiner: CSGCombiner3D, mat: Material, ro
 	if baked == null or baked.get_surface_count() < 1:
 		combiner.visible = false
 		return null
+	if combiner.has_meta("_csg_cache_key"):
+		_baked_meshes[str(combiner.get_meta("_csg_cache_key"))] = baked
 	# Нормали уже от CSG (autosmooth). Не вызывать generate_normals().
 	var mi := MeshInstance3D.new()
 	mi.name = "Mesh_%s" % role

@@ -3,6 +3,7 @@ extends RefCounted
 ## Рецепты пневмоаксессуаров (дроссель, ОК, ресивер, редуктор, FRL, ИЛИ, отсечной…).
 
 const RECIPES_PATH := "res://data/accessories/recipes.json"
+const TubeFit = preload("res://scripts/domain/tube_fitting_catalog.gd")
 
 const CATEGORY_ORDER := ["flow", "storage", "prep"]
 const CATEGORY_TITLE := {
@@ -126,7 +127,6 @@ static func apply_shutoff_catalog(el, index: int) -> void:
 	if index < 0 or index >= cat.size():
 		return
 	var row: Dictionary = cat[index] as Dictionary
-	var TubeFit = preload("res://scripts/domain/tube_fitting_catalog.gd")
 	TubeFit.apply_armature_od(el, float(row.get("tube_od_mm", 6.0)))
 	if "port_name" in el:
 		el.port_name = str(row.get("thread", TubeFit.thread_for_tube_od(float(row.get("tube_od_mm", 6.0)))))
@@ -185,7 +185,6 @@ static func apply_shuttle_catalog(el, index: int) -> void:
 	if index < 0 or index >= cat.size():
 		return
 	var row: Dictionary = cat[index] as Dictionary
-	var TubeFit = preload("res://scripts/domain/tube_fitting_catalog.gd")
 	TubeFit.apply_armature_od(el, float(row.get("tube_od_mm", 8.0)))
 	if "port_name" in el:
 		el.port_name = str(row.get("thread", "G1/4"))
@@ -208,7 +207,6 @@ static func apply_and_catalog(el, index: int) -> void:
 	if index < 0 or index >= cat.size():
 		return
 	var row: Dictionary = cat[index] as Dictionary
-	var TubeFit = preload("res://scripts/domain/tube_fitting_catalog.gd")
 	TubeFit.apply_armature_od(el, float(row.get("tube_od_mm", 8.0)))
 	if "port_name" in el:
 		el.port_name = str(row.get("thread", "G1/4"))
@@ -232,7 +230,6 @@ static func apply_quick_exhaust_catalog(el, index: int) -> void:
 	if index < 0 or index >= cat.size():
 		return
 	var row: Dictionary = cat[index] as Dictionary
-	var TubeFit = preload("res://scripts/domain/tube_fitting_catalog.gd")
 	TubeFit.apply_armature_od(el, float(row.get("tube_od_mm", 8.0)))
 	if "port_name" in el:
 		el.port_name = str(row.get("thread", "G1/4"))
@@ -255,7 +252,6 @@ static func apply_relief_catalog(el, index: int) -> void:
 	if index < 0 or index >= cat.size():
 		return
 	var row: Dictionary = cat[index] as Dictionary
-	var TubeFit = preload("res://scripts/domain/tube_fitting_catalog.gd")
 	TubeFit.apply_armature_od(el, float(row.get("tube_od_mm", 8.0)))
 	if "port_name" in el:
 		el.port_name = str(row.get("thread", "G1/4"))
@@ -315,7 +311,6 @@ static func apply_regulator_catalog(el, index: int) -> void:
 	if index < 0 or index >= cat.size():
 		return
 	var row: Dictionary = cat[index] as Dictionary
-	var TubeFit = preload("res://scripts/domain/tube_fitting_catalog.gd")
 	var od: float = float(row.get("tube_od_mm", 8.0))
 	TubeFit.apply_armature_od(el, od)
 	el.port_name = str(row.get("thread", TubeFit.thread_for_tube_od(od)))
@@ -326,16 +321,16 @@ static func apply_regulator_catalog(el, index: int) -> void:
 	el.valve_cv = clampf(od / 6.0, 0.4, 3.5)
 
 
-## Типоряды объёма ресивера (учебный ряд, резьба ISO 228 / OD трубки).
+## Типоряды объёма ресивера: Festo CRVZS (объёмы, резьбы ISO 228, габаритная длина L).
 static func reservoir_catalog() -> Array:
 	return [
-		{"label": "0.1 л · G1/8 · Ø6", "volume_l": 0.1, "thread": "G1/8", "tube_od_mm": 6.0},
-		{"label": "0.4 л · G1/4 · Ø8", "volume_l": 0.4, "thread": "G1/4", "tube_od_mm": 8.0},
-		{"label": "0.75 л · G1/4 · Ø8", "volume_l": 0.75, "thread": "G1/4", "tube_od_mm": 8.0},
-		{"label": "2 л · G1/2 · Ø10", "volume_l": 2.0, "thread": "G1/2", "tube_od_mm": 10.0},
-		{"label": "5 л · G1 · Ø12", "volume_l": 5.0, "thread": "G1", "tube_od_mm": 12.0},
-		{"label": "10 л · G1 · Ø12", "volume_l": 10.0, "thread": "G1", "tube_od_mm": 12.0},
-		{"label": "20 л · G1 · Ø12", "volume_l": 20.0, "thread": "G1", "tube_od_mm": 12.0},
+		{"label": "0.1 л · G1/8 · Ø6", "volume_l": 0.1, "thread": "G1/8", "tube_od_mm": 6.0, "length_mm": 132.0},
+		{"label": "0.4 л · G1/4 · Ø8", "volume_l": 0.4, "thread": "G1/4", "tube_od_mm": 8.0, "length_mm": 240.0},
+		{"label": "0.75 л · G1/4 · Ø8", "volume_l": 0.75, "thread": "G1/4", "tube_od_mm": 8.0, "length_mm": 248.0},
+		{"label": "2 л · G1/2 · Ø10", "volume_l": 2.0, "thread": "G1/2", "tube_od_mm": 10.0, "length_mm": 300.0},
+		{"label": "5 л · G1 · Ø12", "volume_l": 5.0, "thread": "G1", "tube_od_mm": 12.0, "length_mm": 330.0},
+		{"label": "10 л · G1 · Ø12", "volume_l": 10.0, "thread": "G1", "tube_od_mm": 12.0, "length_mm": 558.0},
+		{"label": "20 л · G1 · Ø12", "volume_l": 20.0, "thread": "G1", "tube_od_mm": 12.0, "length_mm": 740.0},
 	]
 
 
@@ -346,7 +341,6 @@ static func apply_reservoir_catalog(el, index: int) -> void:
 	var row: Dictionary = cat[index] as Dictionary
 	el.volume_l = maxf(float(row.get("volume_l", 2.0)), 0.05)
 	_set_reservoir_ports(el, reservoir_port_count(el))
-	var TubeFit = preload("res://scripts/domain/tube_fitting_catalog.gd")
 	var od: float = float(row.get("tube_od_mm", 6.0))
 	TubeFit.apply_armature_od(el, od)
 	el.port_name = str(row.get("thread", TubeFit.thread_for_tube_od(od)))
@@ -359,30 +353,38 @@ static func _set_reservoir_ports(el, n: int) -> void:
 	el.reservoir_ports = clampi(n, 1, 5)
 
 
-## Габарит 3D от объёма: V = π·(D/2)²·L, L/D ≈ 2.6 (типичный баллон).
+## Габарит 3D: длина — каталожная (Festo CRVZS), диаметр — из объёма при полусферических днищах.
+## V = π·r²·(L − 2r/3): цилиндр (L − 2r) + два полушара. Для 10 и 20 л расчёт даёт 158,8 и 194,2 мм
+## (каталожные D Festo CRVZS-10/-20 — 160 и 194 мм).
 static func reservoir_dims(el) -> Dictionary:
 	var vol_l: float = maxf(float(el.volume_l) if el != null else 2.0, 0.05)
 	var vol_m3: float = vol_l * 0.001
-	var aspect: float = 2.6 # L / D
-	# D³ = 4V / (π·aspect)
-	var d_m: float = pow(maxf(4.0 * vol_m3 / (PI * aspect), 1.0e-9), 1.0 / 3.0)
-	var l_m: float = aspect * d_m
-	var TubeFit = preload("res://scripts/domain/tube_fitting_catalog.gd")
+	# Ближайший типоразмер по объёму: OD трубки (если не задан) и габаритная длина.
+	var best_od: float = 10.0
+	var best_l_mm: float = 300.0
+	var best_v_l: float = 2.0
+	var best_d: float = 1.0e9
+	for row_v in reservoir_catalog():
+		var row: Dictionary = row_v as Dictionary
+		var dv: float = absf(float(row.get("volume_l", 0.0)) - vol_l)
+		if dv < best_d:
+			best_d = dv
+			best_od = float(row.get("tube_od_mm", 10.0))
+			best_l_mm = float(row.get("length_mm", 300.0))
+			best_v_l = float(row.get("volume_l", 2.0))
 	var od: float = 6.0
 	if el != null and float(el.tube_od_mm) >= 1.0:
 		od = float(el.tube_od_mm)
 	else:
-		# Ближайший типоразмер по объёму → OD.
-		var best_od: float = 10.0
-		var best_d: float = 1.0e9
-		for row_v in reservoir_catalog():
-			var row: Dictionary = row_v as Dictionary
-			var dv: float = absf(float(row.get("volume_l", 0.0)) - vol_l)
-			if dv < best_d:
-				best_d = dv
-				best_od = float(row.get("tube_od_mm", 10.0))
 		od = best_od
 	var thread: String = str(el.port_name) if el != null and str(el.port_name) != "" else TubeFit.thread_for_tube_od(od)
+	# Длина: каталожная для типоразмера, для промежуточного объёма — масштаб по кубу объёма.
+	var l_m: float = best_l_mm * 0.001 * pow(vol_l / maxf(best_v_l, 0.05), 1.0 / 3.0)
+	# Капсула не короче 2r — при нехватке длины растим её.
+	var need: float = pow(vol_m3 / 0.52, 1.0 / 3.0)
+	if l_m < need:
+		l_m = need
+	var d_m: float = _reservoir_diameter_from_volume(vol_m3, l_m)
 	return {
 		"volume_l": vol_l,
 		"thread": thread,
@@ -390,6 +392,20 @@ static func reservoir_dims(el) -> Dictionary:
 		"diameter_mm": d_m * 1000.0,
 		"length_mm": l_m * 1000.0,
 	}
+
+
+## Диаметр капсулы по объёму и длине: V = π·r²·(L − 2r/3), r ∈ (0, L/2).
+static func _reservoir_diameter_from_volume(vol_m3: float, l_m: float) -> float:
+	var lo: float = 1.0e-5
+	var hi: float = l_m * 0.5
+	for _i in 60:
+		var mid: float = 0.5 * (lo + hi)
+		var v: float = PI * mid * mid * (l_m - 2.0 * mid / 3.0)
+		if v < vol_m3:
+			lo = mid
+		else:
+			hi = mid
+	return lo + hi
 
 
 static func reservoir_port_count(el) -> int:
@@ -410,9 +426,9 @@ static func apply_check_catalog(el, index: int) -> void:
 		el.crack_pressure_bar = float(row.get("crack", 0.2))
 	if "flow_nl_min" in el:
 		el.flow_nl_min = float(row.get("flow", 600.0))
-	# Совместимость со старым Cv: G1/8 = 1.0.
-	el.valve_cv = clampf(float(row.get("flow", 600.0)) / 600.0, 0.2, 4.0)
-	var TubeFit = preload("res://scripts/domain/tube_fitting_catalog.gd")
+	# Производный Cv (G1/8 = 1.0) — только для совместимости и подсказок:
+	# площадь прохода считается по Qn, второй раз умножать нельзя.
+	el.valve_cv = clampf(float(row.get("flow", 600.0)) / 600.0, 0.05, 12.0)
 	var od: float = float(row.get("tube_od_mm", 6.0))
 	TubeFit.apply_armature_od(el, od)
 	el.port_name = str(row.get("thread", TubeFit.thread_for_tube_od(od)))
@@ -423,11 +439,11 @@ static func apply_throttle_catalog(el, index: int) -> void:
 	if index < 0 or index >= cat.size():
 		return
 	var row: Dictionary = cat[index] as Dictionary
-	var TubeFit = preload("res://scripts/domain/tube_fitting_catalog.gd")
 	TubeFit.apply_armature_od(el, float(row.get("tube_od_mm", 6.0)))
 	if "flow_nl_min" in el:
 		el.flow_nl_min = float(row.get("flow", 400.0))
-	el.valve_cv = clampf(float(row.get("flow", 400.0)) / 400.0, 0.2, 4.0)
+	# Верхний предел 6,0: Ø12 каталога даёт 5,5 (раньше зажималось до 4,0).
+	el.valve_cv = clampf(float(row.get("flow", 400.0)) / 400.0, 0.2, 6.0)
 
 
 static func port_names(el) -> PackedStringArray:
