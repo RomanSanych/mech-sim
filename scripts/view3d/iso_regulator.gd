@@ -10,7 +10,7 @@ const TubeFit = preload("res://scripts/domain/tube_fitting_catalog.gd")
 
 ## 0 = полностью затянут (седло закрыто, питания 1→2 нет).
 const SET_MIN_BAR := 0.0
-const SET_MAX_BAR := 10.0
+const SET_MAX_BAR := 12.0
 const SHUT_BAR := 0.05 # ниже — полное перекрытие питания
 const KNOB_LIFT_MM := 8.0
 const KNOB_TURNS := 2.5 # полных оборота от min до max
@@ -31,17 +31,19 @@ static func build(parent: Node3D, el) -> Dictionary:
 	var metal: StandardMaterial3D = Parts.steel()
 	var knob_mat: StandardMaterial3D = Parts.mat("reg_knob", Color(0.18, 0.19, 0.21), 0.08, 0.72)
 	_build_body(parent, body_w, body_h, body_d, black, metal, body_s)
-	var fit_total: float = Parts.mm(27.0) * fit_scale
-	var embed: float = fit_total * 0.55
 	var port_y: float = -body_h * 0.08
-	var tip_l: Vector3 = Parts.add_fitting(
-		parent, Vector3(-body_w * 0.5 + embed, port_y, 0.0), "-x", fit_scale, true
+	# Торцы — общие с ОК/дросселем/ресивером: тот же построитель и каталог мешей.
+	var end_l: Vector3 = Parts.add_pushin_end_x(
+		parent, Vector3(-body_w * 0.5, port_y, 0.0), fit_scale,
+		Parts.pushin_collar(), Parts.pushin_collet(), -1.0
 	)
-	var tip_r: Vector3 = Parts.add_fitting(
-		parent, Vector3(body_w * 0.5 - embed, port_y, 0.0), "x", fit_scale, true
+	var end_r: Vector3 = Parts.add_pushin_end_x(
+		parent, Vector3(body_w * 0.5, port_y, 0.0), fit_scale,
+		Parts.pushin_collar(), Parts.pushin_collet(), 1.0
 	)
-	info["ports"]["1"] = tip_l
-	info["ports"]["2"] = tip_r
+	# Порты — в цанговых кольцах: трубка садится в цангу.
+	info["ports"]["1"] = end_l + Vector3(Parts.mm(1.2) * body_s, 0.0, 0.0)
+	info["ports"]["2"] = end_r - Vector3(Parts.mm(1.2) * body_s, 0.0, 0.0)
 	info["dirs"]["1"] = Vector3.LEFT
 	info["dirs"]["2"] = Vector3.RIGHT
 	_build_knob_stack(parent, body_h, body_s, metal, knob_mat)
@@ -62,9 +64,11 @@ static func build(parent: Node3D, el) -> Dictionary:
 	var boss_h: float = Parts.mm(8.0) * body_s
 	parent.set_meta("relief_local", Vector3(0.0, -body_h * 0.5 - boss_h * 0.95, 0.0))
 	parent.set_meta("relief_dir", Vector3.DOWN)
+	# seat_aabb включает торцы, бобышку сброса и колпачок (в т.ч. поднятый при разблокировке).
+	var knob_top: float = body_h * 0.5 + Parts.mm(34.5) * body_s
 	parent.set_meta("seat_aabb", AABB(
-		Vector3(-body_w * 0.5 - Parts.mm(14.0) * body_s, -body_h * 0.55, -body_d * 0.5),
-		Vector3(body_w + Parts.mm(28.0) * body_s, body_h * 1.35, body_d)
+		Vector3(end_l.x, -body_h * 0.5 - boss_h, -body_d * 0.5),
+		Vector3(end_r.x - end_l.x, knob_top + body_h * 0.5 + boss_h, body_d + Parts.mm(1.0) * body_s)
 	))
 	return info
 

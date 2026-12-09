@@ -296,13 +296,14 @@ static func throttle_catalog() -> Array:
 	]
 
 
-## Учебный ряд редукторов (MS/AR-класс): резьба + OD + диапазон уставки.
+## Типоряды редукторов: Festo MS4/MS6-LR, исполнение D7 (0,5…12 бар).
+## qnN — стандартный номинальный расход по DIN 1343 при p1 = 10 бар, p2 = 6 бар (Δp = 1 бар).
 static func regulator_catalog() -> Array:
 	return [
-		{"label": "G1/8 · Ø6 · 0.5…7 бар", "thread": "G1/8", "tube_od_mm": 6.0, "set_max": 7.0, "flow": 550.0},
-		{"label": "G1/4 · Ø8 · 0.5…10 бар", "thread": "G1/4", "tube_od_mm": 8.0, "set_max": 10.0, "flow": 1400.0},
-		{"label": "G3/8 · Ø10 · 0.5…10 бар", "thread": "G3/8", "tube_od_mm": 10.0, "set_max": 10.0, "flow": 3000.0},
-		{"label": "G1/2 · Ø12 · 0.5…10 бар", "thread": "G1/2", "tube_od_mm": 12.0, "set_max": 10.0, "flow": 5000.0},
+		{"label": "G1/8 · Ø6 · 0.5…12 бар", "thread": "G1/8", "tube_od_mm": 6.0, "set_max": 12.0, "flow": 1000.0},
+		{"label": "G1/4 · Ø8 · 0.5…12 бар", "thread": "G1/4", "tube_od_mm": 8.0, "set_max": 12.0, "flow": 1700.0},
+		{"label": "G3/8 · Ø10 · 0.5…12 бар", "thread": "G3/8", "tube_od_mm": 10.0, "set_max": 12.0, "flow": 4500.0},
+		{"label": "G1/2 · Ø12 · 0.5…12 бар", "thread": "G1/2", "tube_od_mm": 12.0, "set_max": 12.0, "flow": 5500.0},
 	]
 
 

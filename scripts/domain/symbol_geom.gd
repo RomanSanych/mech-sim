@@ -886,8 +886,8 @@ static func _accessory_local_bounds(el) -> Rect2:
 		var top_y: float = tip_y if n > 2 else -ry
 		return Rect2(-side_x - pad, top_y - pad, (side_x + pad) * 2.0, -top_y + ry + pad)
 	if cls == "regulator":
-		# DXF: tips ±30; пружина/выхлоп вверх (~−41), канал LT3 вниз (~+22).
-		return Rect2(-tip - pad, -44.0 - pad, (tip + pad) * 2.0, 44.0 + 26.0 + pad * 2.0)
+		# ГОСТ 2.781-96 п. 15 (повёрнут на 90°): tips ±30; пружина вверх (~−39), канал управления вниз (~+22,5).
+		return Rect2(-tip - pad, -39.0 - pad, (tip + pad) * 2.0, 39.0 + 22.5 + pad * 2.0)
 	if cls == "shuttle" or cls == "and_valve":
 		# Tips ±30 по X и ±30 по Y (порт 3).
 		return Rect2(-tip - pad, -tip - pad, (tip + pad) * 2.0, (tip + pad) * 2.0)
@@ -2686,7 +2686,7 @@ static func _fill_ellipse(ci: CanvasItem, el, center: Vector2, rx: float, ry: fl
 ## Локаль острия треугольника выхлопа КР и направление «от квадрата» (без rotation_quad).
 static func regulator_relief_exhaust_local() -> Dictionary:
 	var data: Dictionary = _regulator_ugo_data()
-	var tip_a: Array = data.get("exhaust_tip", [-22.5, -15.0]) as Array
+	var tip_a: Array = data.get("exhaust_tip", [-22.5, -8.0]) as Array
 	var dir_a: Array = data.get("exhaust_dir", [-1.0, 0.0]) as Array
 	var tip := Vector2(float(tip_a[0]), float(tip_a[1]))
 	var dir := Vector2(float(dir_a[0]), float(dir_a[1]))
@@ -2700,6 +2700,13 @@ static func regulator_relief_exhaust_local() -> Dictionary:
 ## Редуктор по DXF: корпус, стрелка, пружина, пунктир сброса → треугольник выхлопа.
 static func _draw_regulator_ugo(ci: CanvasItem, el, ink_c: Color) -> void:
 	var data: Dictionary = _regulator_ugo_data()
+	# Закрашенные стрелки (ГОСТ: «закрашенная стрелка») — тот же цвет, что и линии.
+	var fills_raw: Array = data.get("fills", []) as Array
+	for fp in fills_raw:
+		if fp is Array:
+			var fpoly: PackedVector2Array = _poly_local_to_world(el, fp as Array)
+			if fpoly.size() >= 3:
+				ci.draw_colored_polygon(fpoly, ink_c)
 	var sw: float = _stroke_w(1.65)
 	if _sch_has_zoom(ci) and not _library_preview:
 		sw = _stroke_w_zoom(1.65, _sch_zoom_of(ci))

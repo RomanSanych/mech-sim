@@ -3255,7 +3255,8 @@ func _element_from_pack(item: Dictionary) -> Element:
 			el.opening = float(el.valve_pos)
 	el.volume_l = maxf(float(item.get("volume_l", 1.0)), 0.05)
 	el.reservoir_ports = clampi(int(item.get("reservoir_ports", 1)), 1, 5)
-	el.set_pressure_bar = clampf(float(item.get("set_pressure_bar", 6.0)), 0.0, 16.0)
+	# Верхний предел уставки — по старшему ряду каталога (редуктор MS-LR D7: 0,5…12 бар).
+	el.set_pressure_bar = clampf(float(item.get("set_pressure_bar", 6.0)), 0.0, 12.0)
 	el.regulator_unlocked = bool(item.get("regulator_unlocked", false))
 	el.crack_pressure_bar = clampf(float(item.get("crack_pressure_bar", 0.2)), 0.01, 5.0)
 	el.flow_nl_min = clampf(float(item.get("flow_nl_min", 600.0)), 10.0, 20000.0)
@@ -4401,9 +4402,12 @@ func accessory_area(el: Element) -> float:
 			var qn_z: float = clampf(float(el.flow_nl_min), 50.0, 20000.0)
 			return base * clampf(qn_z / 533.0, 0.2, 8.0) * open * open
 		"regulator", "frl":
-			# Пропускная способность ближе к каталожному Qn (база G1/4 ≈ 1400).
+			# Площадь из каталожного qnN (Festo MS-LR: p1 = 10 бар, p2 = 6 бар, Δp = 1 бар, DIN 1343).
+			# valve_cv в этом классе не участвует — иначе расход учитывается дважды.
+			# Калибровка: ṁ = 2531,8 кг/с на 1 м² при 10→6 бар, ρ_std = 1,29229 кг/м³ (0 °C, 1 атм)
+			# → Q = 1,1755·10⁸ Nl/мин на 1 м², отсюда A = Qn / 1,1755·10⁸.
 			var qn_r: float = clampf(float(el.flow_nl_min), 50.0, 20000.0)
-			return base * clampf(qn_r / 700.0, 0.5, 10.0)
+			return 8.51e-9 * qn_r
 		"reservoir":
 			return base * 4.0
 		_:
@@ -4810,27 +4814,16 @@ func _accessory_regulator_flow(el: Element, e1: Dictionary, e2: Dictionary, area
 	# снижение уставки на запертой линии стравливает избыток (это не утечка дросселя).
 	# Полностью затянут (уставка ≈ 0): седло закрыто — питания 1→2 нет.
 	const SHUT_BAR := 0.05
-	var set_b: float = clampf(float(el.set_pressure_bar), 0.0, 16.0)
+	const BAND_PA := 2.5e4 # 0,25 бар — зона пропорциональности седла
+	var set_b: float = clampf(float(el.set_pressure_bar), 0.0, 12.0)
 	var p1: float = float(e1["p"])
 	var p2: float = float(e2["p"])
-	if p1 <= ATM + 5.0e3 and set_b > SHUT_BAR:
-		return
-	if set_b <= SHUT_BAR:
-		# Перекрыт: только сброс вторичной в ATM (как relieving при нулевой уставке).
-		if p2 > ATM + 1.2e4:
-			var over_s: float = clampf((p2 - ATM) / 1.5e5, 0.08, 1.2)
-			_pour(e2, {"key": "", "p": ATM}, area * 0.7 * over_s, acc, pmap, mmap, vols, h)
-			_relief_latch[int(el.id)] = true
-		return
 	var p_set: float = (set_b + 1.01325) * 1.0e5
 	var err: float = p_set - p2
-	if err > 5.0e3 and p1 > p2 + 5.0e3:
-		var need: float = clampf(err / maxf(p_set - ATM, 5.0e4), 0.05, 1.0)
-		var head: float = clampf((p1 - p2) / maxf(p1 - ATM, 1.0e4), 0.15, 1.0)
-		var feed: float = area * (0.35 + 1.65 * need) * head
-		_pour(e1, e2, feed, acc, pmap, mmap, vols, h)
-	elif err > 1.0e3 and p1 > p_set + 1.0e4:
-		_pour(e1, e2, area * 0.25, acc, pmap, mmap, vols, h)
+	# Подпитка: седло открывается по ошибке уставки; площадь — каталожная, без множителя на перепад.
+	if set_b > SHUT_BAR and err > 5.0e3 and p1 > p2 + 5.0e3:
+		var need: float = clampf(err / BAND_PA, 0.05, 1.0)
+		_pour(e1, e2, area * need, acc, pmap, mmap, vols, h)
 	# Relief только при явном переборе над уставкой (не трогаем, если крутим уставку вверх).
 	if p2 > p_set + 1.2e4:
 		var over: float = clampf((p2 - p_set) / 1.5e5, 0.08, 1.2)
@@ -4838,6 +4831,9 @@ func _accessory_regulator_flow(el: Element, e1: Dictionary, e2: Dictionary, area
 		_pour(e2, {"key": "", "p": ATM}, relief_area, acc, pmap, mmap, vols, h)
 		# Хвост viz зажигаем в step() после субшагов (~0.55 с).
 		_relief_latch[int(el.id)] = true
+	# Обратный поток (return flow, Festo MS-LR): вторичная сторона выше питания — газ уходит в линию питания.
+	if p2 > p1 + 5.0e3:
+		_pour(e2, e1, area, acc, pmap, mmap, vols, h)
 
 
 ## Плавный поворот отсечного крана к valve_pos (и в Run, и для UGO/3D).

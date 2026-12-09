@@ -4334,22 +4334,26 @@ func _add_accessory_params(box: VBoxContainer, el) -> void:
 			if absf(float(rrow.get("tube_od_mm", 0.0)) - reg_od) < 0.15:
 				reg_sel = i
 		reg_cat.select(reg_sel)
+		var reg_qn := Label.new()
+		reg_qn.text = "Ном. расход qnN (10→6 бар): %.0f Nl/мин" % float(el.flow_nl_min)
+		reg_qn.add_theme_color_override("font_color", UiTheme.paper_muted())
 		var set_p := SpinBox.new()
 		_style_field(set_p)
 		set_p.min_value = 0.0
-		set_p.max_value = 10.0
+		set_p.max_value = clampf(float((reg_rows[reg_sel] as Dictionary).get("set_max", 12.0)), 1.0, 16.0)
 		set_p.step = 0.1
 		set_p.value = float(el.set_pressure_bar)
 		set_p.custom_minimum_size = Vector2(220, 28)
 		set_p.value_changed.connect(func(v):
-			el.set_pressure_bar = clampf(float(v), 0.0, 10.0)
+			el.set_pressure_bar = clampf(float(v), 0.0, set_p.max_value)
 			_scheme_changed()
 		)
 		reg_cat.item_selected.connect(func(idx: int):
 			AccLib.apply_regulator_catalog(el, idx)
 			var row_m: Dictionary = AccLib.regulator_catalog()[idx] as Dictionary
-			set_p.max_value = clampf(float(row_m.get("set_max", 10.0)), 1.0, 16.0)
+			set_p.max_value = clampf(float(row_m.get("set_max", 12.0)), 1.0, 16.0)
 			set_p.set_value_no_signal(float(el.set_pressure_bar))
+			reg_qn.text = "Ном. расход qnN (10→6 бар): %.0f Nl/мин" % float(el.flow_nl_min)
 			if circuit != null and circuit.has_method("_sync_wires_od_from_port_el"):
 				circuit._sync_wires_od_from_port_el(el)
 			_scheme_changed()
@@ -4357,6 +4361,7 @@ func _add_accessory_params(box: VBoxContainer, el) -> void:
 		)
 		box.add_child(_menu_labeled("Типоразмер", reg_cat))
 		box.add_child(_menu_labeled("Уставка, бар", set_p))
+		box.add_child(reg_qn)
 		var reg_hint := Label.new()
 		reg_hint.text = "3D: клик по колпачку — lock/unlock; в разблокировке — крутить уставку."
 		reg_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
