@@ -33,7 +33,7 @@
 
 | Файл | Суть |
 |------|------|
-| `agent-workflow.mdc` | Новый чат / уточнения / токены / обновление handoff |
+| `agent-workflow.mdc` | Старт задачи / новые чаты / ведение проекта / токены / handoff |
 | `show-visuals-for-review.mdc` | Правка → демо → фидбек пользователя; без цикла скриншотов |
 | `demo-after-changes.mdc` | `.agent_review_scene` + `run_scene` |
 | `ugo-ports-on-grid.mdc` | Tips портов на `SCH_GRID` |
@@ -56,6 +56,16 @@ Skill УГО: `.cursor/skills/as-extract/SKILL.md`.
 - Физика: `scripts/domain/circuit.gd`, каталоги `*_catalog.gd`
 - Демо: `test/*.mechsim.json`, маркер `test/.agent_review_scene`
 - Инструменты агента: `tools/godot_map.py` (карта `.gd`/`.tscn`), `tools/context_meter.py` (счётчик контекста и вызовов)
+
+## Ведение проекта
+
+- **Ветки:** main-only. Задача — свежая ветка от `main` (`feature/<кратко>`, `qa/fix-<id>`), результат — PR в `main`. Пуш в `main` запрещён. Чужие ветки не трогать.
+- **Коммит и пуш — только по прямой просьбе.** В коммит идёт только относящееся к задаче; служебное (`SNAPSHOT.md`, `project_map.txt`, логи, скриншоты, `.godot/`) не коммитить. Сообщения — на русском.
+- **Force-push, переписывание истории и удаление веток** — только по прямой просьбе; в `main` force-push запрещён.
+- **`bug-inbox`** — ветка вложений баг-репортов из приложения; приложение само создаёт её от `main`, если её нет. Руками не переписывать.
+- **Баг из приложения** → Issue; фикс → сразу `gh issue close` (`bug-fix-close-issue.mdc`).
+- **Состояние:** точка продолжения — `docs/agent-handoff/CURRENT.md` (обновлять после подэтапа); поэлементное QA — `docs/qa/STATUS.md`; разборы — `docs/qa/reviews/`.
+- Подробно — `.cursor/rules/agent-workflow.mdc` (раздел «Ведение проекта»).
 
 ## Токены (кратко)
 

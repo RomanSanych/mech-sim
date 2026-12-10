@@ -53,21 +53,23 @@ git remote add upstream https://github.com/RomanSanych/mech-sim.git
 Жёсткие правила:
 
 1. **Никогда не пушь в `main`.** Одна задача = одна свежая ветка от `main` (`feature/<кратко>` или `qa/fix-<кратко>`) → PR в `main` → после мержа ветка удаляется.
-2. Перед пушем: `git fetch` и подтяни базу (`git pull` / merge `origin/main`). Никакого force-push в общие ветки.
+2. Перед пушем: `git fetch` и подтяни базу (`git pull` / merge `origin/main`). Force-push и переписывание истории — только по прямой просьбе Roman, никогда в `main`.
 3. Не коммить служебное: `.godot/`, `exports/`, `tmp_*`, кэш `addons/godot_mcp/cache/` (он уже вычищается из репо).
 4. Перед коммитом — `git status`: не должно быть логов, скриншотов, локальных маркеров (`test/.agent_review_scene` уже в `.gitignore`).
 5. **Ядра не затирать целиком** — `scripts/domain/circuit.gd`, `scripts/view3d/workshop_view.gd`, `scripts/domain/symbol_geom.gd`, `scripts/app/main_shell.gd`: только точечные правки (правило `no-full-file-wipe.mdc`).
 6. Не трогать без запроса Roman: электро-автотрасса, WIP-эталон кабинета.
-7. Не начинай элементы из «очереди» handoff (B5, C1a…), пока Roman не попросил. Актуальный фокус — в `docs/agent-handoff/CURRENT.md`.
+7. Не начинай элементы из «очереди» handoff (B4 и далее), пока Roman не попросил. Актуальный фокус — в `docs/agent-handoff/CURRENT.md`.
 8. Баг из приложения: **Помощь → «Сообщить об ошибке…»** → GitHub Issue. Фикс = ветка + PR + сразу close Issue (правило `bug-fix-close-issue.mdc`). QA-процесс целиком — [`docs/qa/README.md`](qa/README.md).
+9. Чужие ветки не трогать: не удалять, не переписывать, не пушить в них.
+10. Правила токен-дисциплины для агентов — `.cursor/rules/agent-workflow.mdc` (раздел «Токены»): карта файла перед чтением, чтение по якорям, счётчик контекста.
 
-Если локально что-то пошло не так — `git stash` или переклонирование. Удалённо сломать можно только force-push'ем, которого мы не делаем.
+Если локально что-то пошло не так — `git stash` или переклонирование. Удалённо сломать можно только force-push'ем, а он — только по прямой просьбе владельца.
 
 ## 5. Промты для твоей нейросети
 
 ### 5.1 Стартовый промт (первый чат — развёртывание)
 
-Создай новый чат в Kimi Code (или другом агенте) и вставь целиком:
+Создай новый чат в своём ИИ-агенте и вставь целиком:
 
 ```text
 Ты — агент в проекте MechSim (учебный симулятор пневмо-/электросхем, Godot 4.7).
@@ -83,8 +85,9 @@ git remote add upstream https://github.com/RomanSanych/mech-sim.git
 4. Проверь, что установлен Godot 4.7 (godot --version или спроси меня).
    Если нет — скажи установить с https://godotengine.org/download и жди.
 5. Прочитай: AGENTS.md, docs/ONBOARDING.md, docs/agent-handoff/CURRENT.md,
-   правила .cursor/rules/ (особенно no-full-file-wipe.mdc,
-   show-visuals-for-review.mdc, bug-fix-close-issue.mdc).
+   правила .cursor/rules/ (особенно agent-workflow.mdc,
+   no-full-file-wipe.mdc, show-visuals-for-review.mdc,
+   bug-fix-close-issue.mdc).
 6. Открой проект в Godot, запусти главную сцену и демо
    res://test/demo_sensor_inductive.mechsim.json — убедись, что симуляция
    запускается (давление, LED датчиков).
@@ -92,7 +95,9 @@ git remote add upstream https://github.com/RomanSanych/mech-sim.git
 
 Жёсткие правила с первого дня:
 - Никогда не пушить в main. Одна задача = одна свежая ветка от main → PR в main.
-- Перед пушем: git fetch + merge origin/main, без force-push.
+- Перед пушем: git fetch + merge origin/main; force-push — только по моей прямой просьбе.
+- Чужие ветки не трогать.
+- Правила токен-дисциплины: .cursor/rules/agent-workflow.mdc (раздел «Токены»).
 - Не затирать целиком scripts/domain/circuit.gd, scripts/view3d/workshop_view.gd,
   scripts/domain/symbol_geom.gd, scripts/app/main_shell.gd — только точечные правки.
 - Не коммитить .godot/, exports/, tmp_*, addons/godot_mcp/cache/.
