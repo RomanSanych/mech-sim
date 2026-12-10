@@ -24,4 +24,4 @@ labels: type:bug
 
 ## Фикс
 
-Ветка `qa/fix-<x>` → PR, после мержа Issue закрыть сразу (правило `bug-fix-close-issue.mdc`).
+Ветка `qa/fix-<x>` → PR, после фикса — комментарий в Issue и `gh issue close` (см. `docs/qa/README.md`).
