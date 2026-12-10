@@ -398,7 +398,7 @@ func auto_place_element_tags(force_overlapping: bool = false) -> void:
 		var cur_off: Vector2 = el.tag_offset if el.get("tag_offset") != null else Vector2.ZERO
 		if typeof(cur_off) != TYPE_VECTOR2:
 			cur_off = Vector2.ZERO
-		var cur_box: Rect2 = Geom.tag_world_box(el, font, 13).grow(2.0)
+		var cur_box: Rect2 = Geom.tag_world_box(el, font, Geom.TAG_FONT_SIZE).grow(2.0)
 		var overlaps_body: bool = false
 		if force_overlapping or cur_off.length_squared() <= 0.25:
 			for item in body_rects:
@@ -420,7 +420,7 @@ func auto_place_element_tags(force_overlapping: bool = false) -> void:
 		if cur_off.length_squared() > 0.25 and force_overlapping and not overlaps_body:
 			occupied.append(cur_box)
 			continue
-		el.tag_offset = Geom.auto_tag_offset(el, font, 13, body_rects, _cached_wire_paths, occupied)
+		el.tag_offset = Geom.auto_tag_offset(el, font, Geom.TAG_FONT_SIZE, body_rects, _cached_wire_paths, occupied)
 	_request_both("tag_auto")
 	queue_redraw()
 

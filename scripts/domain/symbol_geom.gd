@@ -20,6 +20,8 @@ static var _library_scale := 1.0
 const THROTTLE_UGO_SCALE := 1.5
 ## КП: квадрат DXF ±10 → ×2 = ±20 (= VALVE_SQ/2), как клетка распреда.
 const RELIEF_UGO_SCALE := 2.0
+## ГОСТ 2.704-2011 п. 4.9: буквы и цифры БПО — одним размером шрифта.
+const TAG_FONT_SIZE := 13
 ## Контекст слоя схемы: без set_meta на рисуемом CanvasItem (иначе повторный _draw).
 static var _sch_ctx_active: bool = false
 static var _sch_ctx_zoom: float = 1.0
@@ -1226,7 +1228,7 @@ static func _throttle_check_ball_open(el) -> float:
 
 ## Дроссель с ОК: полноразмерный дроссель на магистрали + полноразмерный обратный клапан
 ## в обводном канале (геометрия check_ugo.json, зеркально: седло у порта 2) внутри
-## штрихпунктирного корпуса (ГОСТ 2.781-96, табл. 3, п. 23).
+## штриховой рамки механической связи.
 static func _draw_throttle_check_ugo(ci: CanvasItem, el, ink_c: Color) -> void:
 	var data: Dictionary = _throttle_check_ugo_data(el)
 	var sw: float = _stroke_w(1.65)
@@ -1246,10 +1248,10 @@ static func _draw_throttle_check_ugo(ci: CanvasItem, el, ink_c: Color) -> void:
 	_line(ci, el, Vector2(bx, 0.0), Vector2(bx, by), ink_c, 1.65)
 	# Обратный клапан в канале: зеркально, свободный проход 2→1.
 	_draw_check_part(ci, el, ink_c, sw, Vector2(0.0, by), -1.0, open, bx)
-	# Штрихпунктирная рамка прибора.
-	for dd in data.get("dash_dot", []) as Array:
-		if dd is Array:
-			_draw_dash_dot(ci, el, dd as Array, ink_c, sw)
+	# Штриховая рамка механической связи.
+	for fr in data.get("frame", []) as Array:
+		if fr is Array:
+			_draw_dashed_frame(ci, el, fr as Array, ink_c, sw)
 	# Точки в местах соединений (ГОСТ 2.781-96, п. 4.4).
 	for dot in data.get("dots", []) as Array:
 		if dot is Array and (dot as Array).size() >= 3:
@@ -1337,16 +1339,15 @@ static func _draw_check_part(
 		ci.draw_polyline(pts, ink_c, sw * 0.95, _stroke_aa())
 
 
-## Штрихпунктирная линия по полилинии (ГОСТ 2.303): каждый сегмент начинается
+## Штриховая линия по полилинии (ГОСТ 2.303): каждый сегмент начинается
 ## и заканчивается штрихом, чтобы углы рамки были закрыты.
-static func _draw_dash_dot(ci: CanvasItem, el, pts_raw: Array, ink_c: Color, sw: float) -> void:
+static func _draw_dashed_frame(ci: CanvasItem, el, pts_raw: Array, ink_c: Color, sw: float) -> void:
 	var pts: PackedVector2Array = _poly_local_to_world(el, pts_raw)
 	if pts.size() < 2:
 		return
 	const DASH := 8.0
-	const GAP := 2.2
-	const DOT := 1.0
-	var period: float = DASH + GAP + DOT + GAP
+	const GAP := 3.0
+	var period: float = DASH + GAP
 	for i in range(pts.size() - 1):
 		var a: Vector2 = pts[i]
 		var b: Vector2 = pts[i + 1]
@@ -1361,9 +1362,6 @@ static func _draw_dash_dot(ci: CanvasItem, el, pts_raw: Array, ink_c: Color, sw:
 			var dash_end: float = minf(pos + DASH * k, seg)
 			ci.draw_line(a + dir * pos, a + dir * dash_end, ink_c, sw, _stroke_aa())
 			pos = dash_end + GAP * k
-			var dot_end: float = minf(pos + DOT * k, seg)
-			ci.draw_line(a + dir * pos, a + dir * dot_end, ink_c, sw, _stroke_aa())
-			pos = dot_end + GAP * k
 		var tail: float = minf(pos + DASH * k, seg)
 		if tail > pos:
 			ci.draw_line(a + dir * pos, a + dir * tail, ink_c, sw, _stroke_aa())
@@ -2850,7 +2848,7 @@ static func _text(ci: CanvasItem, el, font: Font, local: Vector2, text: String, 
 			_end_world_crisp_text(ci)
 
 
-static func tag_default_local(el, font: Font = null, size: int = 13) -> Vector2:
+static func tag_default_local(el, font: Font = null, size: int = TAG_FONT_SIZE) -> Vector2:
 	# По центру над элементом, с небольшим зазором (без налезания на УГО).
 	var wh := _label_text_size_world(null, font, str(el.tag), size)
 	var box := _symbol_tag_anchor_local(el)
@@ -2859,14 +2857,14 @@ static func tag_default_local(el, font: Font = null, size: int = 13) -> Vector2:
 	return Vector2(box.get_center().x - wh.x * 0.5, box.position.y - gap)
 
 
-static func tag_pos_local(el, font: Font = null, size: int = 13) -> Vector2:
+static func tag_pos_local(el, font: Font = null, size: int = TAG_FONT_SIZE) -> Vector2:
 	var off: Vector2 = el.tag_offset if el.get("tag_offset") != null else Vector2.ZERO
 	if typeof(off) != TYPE_VECTOR2:
 		off = Vector2.ZERO
 	return tag_default_local(el, font, size) + off
 
 
-static func tag_world_box(el, font: Font = null, size: int = 13) -> Rect2:
+static func tag_world_box(el, font: Font = null, size: int = TAG_FONT_SIZE) -> Rect2:
 	var pos := tag_pos_local(el, font, size)
 	var wh := _label_text_size_world(null, font, str(el.tag), size)
 	return _label_world_box(el, pos, wh, false)
@@ -2885,16 +2883,46 @@ static func auto_tag_offset(
 		box_w = world_bounds(el)
 	var cx: Vector2 = box_w.get_center()
 	var rad0: float = maxf(box_w.size.x, box_w.size.y) * 0.5 + 6.0
+	# Собственный УГО — тоже препятствие: подпись не должна лежать поверх символа.
+	var own: Rect2 = world_bounds(el).grow(1.0)
 	var best_off: Vector2 = Vector2.ZERO
 	var found: bool = false
-	for ring in 4:
+	# ГОСТ 2.704-2011 п. 4.13: сначала вплотную справа, затем над УГО.
+	var own_c: Vector2 = own.get_center()
+	# Кандидаты — базовая линия текста (draw_string растёт вверх от baseline),
+	# проверяем ровно тот прямоугольник, который будет нарисован.
+	var near: Array = [
+		Vector2(own.end.x + 6.5, own_c.y),
+		Vector2(own_c.x, own.position.y - 6.5 - wh.y * 0.5),
+	]
+	for near_tl in near:
+		var lab0: Rect2 = _label_world_box(el, to_local(el, near_tl as Vector2), wh, false)
+		if own.intersects(lab0):
+			continue
+		if _label_rect_hits_bodies(lab0, body_rects, int(el.id)):
+			continue
+		if _label_rect_hits_wires(lab0, wire_paths, 4.0):
+			continue
+		if _label_rect_hits_occupied(lab0, occupied):
+			continue
+		var want0: Vector2 = to_local(el, near_tl as Vector2)
+		var def0: Vector2 = tag_default_local(el, font, size)
+		best_off = (want0 - def0).snapped(Vector2(2, 2))
+		occupied.append(lab0)
+		found = true
+		break
+	if found:
+		return best_off
+	for ring in 6:
 		var rad: float = rad0 + float(ring) * SCH_GRID
 		# a=0 справа, далее CCW (в экранных координатах: cos, −sin).
 		for step in 16:
 			var a: float = float(step) * TAU / 16.0
 			var dir: Vector2 = Vector2(cos(a), -sin(a))
-			var world_tl: Vector2 = cx + dir * rad - wh * 0.5
-			var lab: Rect2 = Rect2(world_tl, wh).grow(2.0)
+			var world_o: Vector2 = cx + dir * rad
+			var lab: Rect2 = _label_world_box(el, to_local(el, world_o), wh, false)
+			if own.intersects(lab):
+				continue
 			if _label_rect_hits_bodies(lab, body_rects, int(el.id)):
 				continue
 			if _label_rect_hits_wires(lab, wire_paths, 4.0):
@@ -2902,7 +2930,7 @@ static func auto_tag_offset(
 			if _label_rect_hits_occupied(lab, occupied):
 				continue
 			# offset в локали: world → local относительно default.
-			var want_local: Vector2 = to_local(el, world_tl)
+			var want_local: Vector2 = to_local(el, world_o)
 			var def_local: Vector2 = tag_default_local(el, font, size)
 			best_off = (want_local - def_local).snapped(Vector2(2, 2))
 			found = true
@@ -2954,7 +2982,7 @@ static func _dist_point_to_seg(p: Vector2, a: Vector2, b: Vector2) -> float:
 	return p.distance_to(a + ab * t)
 
 
-static func tag_hit(el, world: Vector2, zoom: float, font: Font = null, size: int = 13) -> bool:
+static func tag_hit(el, world: Vector2, zoom: float, font: Font = null, size: int = TAG_FONT_SIZE) -> bool:
 	if str(el.tag) == "":
 		return false
 	# Умеренный pad: крупный наезжал на корпус и перехватывал select/move.
@@ -2963,7 +2991,7 @@ static func tag_hit(el, world: Vector2, zoom: float, font: Font = null, size: in
 
 
 ## Попадание в сам текст подписи (без pad) — приоритетнее корпуса/рамки.
-static func tag_text_hit(el, world: Vector2, font: Font = null, size: int = 13) -> bool:
+static func tag_text_hit(el, world: Vector2, font: Font = null, size: int = TAG_FONT_SIZE) -> bool:
 	if str(el.tag) == "":
 		return false
 	return tag_world_box(el, font, size).has_point(world)
@@ -3030,21 +3058,24 @@ static func _symbol_tag_anchor_local(el) -> Rect2:
 		return _sensor_local_bounds(el)
 	if el.kind == "opto_tip":
 		return _opto_tip_local_bounds()
+	if el.kind == "accessory":
+		# Реальный габарит УГО аксессуара (пружина редуктора, отводы ресивера, глушитель).
+		return _accessory_local_bounds(el)
 	return _symbol_body_local(el)
 
 
-static func _draw_element_tag(ci: CanvasItem, el, font: Font, size: int = 13, selected: bool = false) -> void:
+static func _draw_element_tag(ci: CanvasItem, el, font: Font, _size: int = TAG_FONT_SIZE, selected: bool = false) -> void:
 	if _library_preview or font == null:
 		return
 	var text := str(el.tag)
 	if text == "":
 		return
-	var pos := tag_pos_local(el, font, size)
+	var pos := tag_pos_local(el, font, TAG_FONT_SIZE)
 	# Цвет темы, не ink/давление УГО — иначе при Play подпись красится вместе с трубкой.
-	_text_tag(ci, el, font, pos, text, size)
+	_text_tag(ci, el, font, pos, text, TAG_FONT_SIZE)
 	# При выборе — лёгкая рамка зоны подписи, чтобы было ясно: её можно тащить.
 	if selected and _sch_has_zoom(ci):
-		var box := tag_world_box(el, font, size).grow(3.0)
+		var box := tag_world_box(el, font, TAG_FONT_SIZE).grow(3.0)
 		ci.draw_rect(box, Color(0.16, 0.46, 0.86, 0.35), false, 1.0, true)
 
 
