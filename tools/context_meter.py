@@ -12,7 +12,7 @@
 контекст без счётчика вызовов показывает только половину картины.
 
 Пороги (на блок/сессию):
-  контекст: OK <250k | WARN 250-400k | CRIT >=400k
+  контекст: OK <200k | WARN 200-285k | CRIT >=285k (окно 400K; авто-компактизация MCode на 285K)
   вызовы:    OK <120  | WARN 120-200   | CRIT >=200
 
 Использование:
@@ -34,7 +34,7 @@ import time
 
 MCODE = os.path.expanduser("~/.minimax/v2/sessions")
 LEGACY = os.path.expanduser("~/.kimi-code/sessions")
-CTX_WARN, CTX_CRIT = 250_000, 400_000
+CTX_WARN, CTX_CRIT = 200_000, 285_000
 CALL_WARN, CALL_CRIT = 120, 200
 WINDOW_H = 6
 
@@ -141,12 +141,12 @@ def print_rows(title, rows, current_id=None):
 def verdict(ctx, calls):
     if ctx >= CTX_CRIT or calls >= CALL_CRIT:
         print("CRIT: ctx ~%dk токенов, вызовов %d." % (ctx // 1000, calls))
-        print("Действие: финализировать docs/design/handoff.md, обновить раздел «Состояние»")
-        print("в docs/orchestrator_start.md, выдать промт преемнику и ЗАВЕРШИТЬ сессию.")
+        print("Действие: обновить docs/agent-handoff/CURRENT.md, выдать промт преемнику")
+        print("и ЗАВЕРШИТЬ чат.")
         return 2
     if ctx >= CTX_WARN or calls >= CALL_WARN:
         print("WARN: ctx ~%dk токенов, вызовов %d." % (ctx // 1000, calls))
-        print("Действие: предупредить пользователя, освежить handoff.md свежими решениями.")
+        print("Действие: предупредить пользователя и обновить docs/agent-handoff/CURRENT.md свежими решениями.")
         return 1
     print("OK: ctx ~%dk токенов, вызовов %d (бюджет блока: <%d вызовов)." % (
         ctx // 1000, calls, CALL_WARN))
