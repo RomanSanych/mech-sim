@@ -153,20 +153,37 @@ static func configure_shutoff_valve_ugo(el) -> void:
 
 ## Плавный ход рукоятки/шара к valve_pos (0/1). ~0.35 с на 90°.
 static func advance_shutoff(el, dt: float) -> void:
-	if el == null or str(el.accessory_class) != "shutoff":
+	if el == null or not (str(el.accessory_class) in ["shutoff", "frl"]) or not frl_has_shutoff(el):
 		return
 	var target: float = 1.0 if int(el.valve_pos) >= 1 else 0.0
 	el.opening = move_toward(float(el.opening), target, 2.8 * maxf(dt, 0.0))
 
 
 static func toggle_shutoff(el) -> void:
-	if el == null or str(el.accessory_class) != "shutoff":
+	if el == null or not (str(el.accessory_class) in ["shutoff", "frl"]) or not frl_has_shutoff(el):
 		return
 	el.valve_pos = 0 if int(el.valve_pos) >= 1 else 1
 
 
+## Состав БПВ: флаги элемента с безопасными дефолтами (полный блок: клапан + влагоотделитель + лубрикатор).
+## У элементов без полей (старые файлы, превью библиотеки) — полный состав.
+static func frl_has_shutoff(el) -> bool:
+	var v: Variant = el.get("frl_has_shutoff") if el != null else null
+	return true if v == null else bool(v)
+
+
+static func frl_has_filter(el) -> bool:
+	var v: Variant = el.get("frl_has_filter") if el != null else null
+	return true if v == null else bool(v)
+
+
+static func frl_has_lubricator(el) -> bool:
+	var v: Variant = el.get("frl_has_lubricator") if el != null else null
+	return true if v == null else bool(v)
+
+
 static func set_shutoff_open(el, open: bool) -> void:
-	if el == null or str(el.accessory_class) != "shutoff":
+	if el == null or not (str(el.accessory_class) in ["shutoff", "frl"]) or not frl_has_shutoff(el):
 		return
 	el.valve_pos = 1 if open else 0
 

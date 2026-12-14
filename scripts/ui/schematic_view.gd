@@ -4380,6 +4380,26 @@ func _add_accessory_params(box: VBoxContainer, el) -> void:
 			_scheme_changed()
 		)
 		box.add_child(_menu_labeled("Уставка, бар", set_p_frl))
+		# Состав блока: снятый модуль убирается из УГО и 3D-модели.
+		_add_check_param(box, el, "Отсечной клапан", AccLib.frl_has_shutoff(el), func(on: bool):
+			el.frl_has_shutoff = on
+		, true)
+		_add_check_param(box, el, "Влагоотделитель", AccLib.frl_has_filter(el), func(on: bool):
+			el.frl_has_filter = on
+		, true)
+		_add_check_param(box, el, "Лубрикатор", AccLib.frl_has_lubricator(el), func(on: bool):
+			el.frl_has_lubricator = on
+		, true)
+		if AccLib.frl_has_shutoff(el):
+			_add_check_param(box, el, "Отсечной клапан открыт", int(el.valve_pos) >= 1, func(on: bool):
+				AccLib.set_shutoff_open(el, on)
+				_scheme_changed()
+			)
+			var frl_hint := Label.new()
+			frl_hint.text = "Отсечной клапан стоит за регулятором: закрыт — выход отсечён, сброс и обратный поток не идут."
+			frl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			frl_hint.add_theme_color_override("font_color", UiTheme.paper_muted())
+			box.add_child(frl_hint)
 	if cls == "shutoff":
 		var z_opt := OptionButton.new()
 		_style_field(z_opt)
@@ -8689,7 +8709,7 @@ func _draw_atm_exhausts(ci: CanvasItem) -> void:
 
 
 func _draw_regulator_relief_dots(ci: CanvasItem, el) -> void:
-	var exh: Dictionary = Geom.regulator_relief_exhaust_local()
+	var exh: Dictionary = Geom.regulator_relief_exhaust_local(el)
 	var tip: Vector2 = Geom.to_world(el, exh["tip"] as Vector2)
 	var outward: Vector2 = (exh["dir"] as Vector2).rotated(float(el.rotation_quad) * PI * 0.5).normalized()
 	var trail: float = float(circuit.relief_trail_s.get(int(el.id), 0.0))

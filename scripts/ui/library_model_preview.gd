@@ -232,13 +232,14 @@ func _build_accessory_proxy(parent: Node3D, el) -> void:
 		const IsoRegulator = preload("res://scripts/view3d/iso_regulator.gd")
 		IsoRegulator.build(parent, el)
 		return
+	if cls == "frl":
+		const IsoFrl = preload("res://scripts/view3d/iso_frl.gd")
+		IsoFrl.build(parent, el)
+		return
 	# Прокси 3D до отдельных моделей остальных аксессуаров.
 	var body := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	if cls == "frl":
-		box.size = Vector3(Parts.mm(55.0), Parts.mm(40.0), Parts.mm(40.0))
-	else:
-		box.size = Vector3(Parts.mm(36.0), Parts.mm(28.0), Parts.mm(28.0))
+	box.size = Vector3(Parts.mm(36.0), Parts.mm(28.0), Parts.mm(28.0))
 	body.mesh = box
 	body.material_override = Parts.mat("acc_proxy", Color(0.78, 0.82, 0.86), 0.15, 0.55)
 	parent.add_child(body)

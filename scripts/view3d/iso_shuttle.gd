@@ -43,18 +43,9 @@ static func build(parent: Node3D, el) -> Dictionary:
 	info["dirs"]["1"] = Vector3.LEFT
 	info["dirs"]["2"] = Vector3.RIGHT
 	info["dirs"]["3"] = Vector3.UP
-	_build_internals(parent, seat_l, seat_r_x, ball_r, seat_r, body_s)
+	_build_internals(parent, seat_l, seat_r_x, ball_r, seat_r, bore_r, body_s)
 	apply_opening(parent, el)
-	var tag := Label3D.new()
-	tag.name = "Tag"
-	tag.text = str(el.tag)
-	tag.font_size = 18
-	tag.pixel_size = 0.00028
-	tag.modulate = Color(0.15, 0.17, 0.2)
-	tag.position = Vector3(0.0, body_r + Parts.mm(18.0) * body_s, 0.0)
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.visible = false
-	parent.add_child(tag)
+	Parts.add_tag(parent, str(el.tag), body_r + Parts.mm(18.0) * body_s)
 	parent.set_meta("accessory_shuttle", true)
 	parent.set_meta("xray_role", "window")
 	return info
@@ -104,14 +95,30 @@ static func _build_body(
 		seat_or, absf(body_l * 0.5 - seat_r_x),
 		Vector3((seat_r_x + body_l * 0.5) * 0.5, 0.0, 0.0), "x", SUB, 14
 	))
-	# Канал вверх к порту 3.
+	# Канал вверх к порту 3: от камеры (ниже оси) с выходом сквозь поверхность корпуса.
 	comb.add_child(CsgBake.cyl(
-		seat_or * 1.05, body_r * 1.1, Vector3(0.0, body_r * 0.35, 0.0), "y", SUB, 14
+		seat_or * 1.05, body_r * 1.2, Vector3(0.0, body_r * 0.5, 0.0), "y", SUB, 14
 	))
-	# Сёдла — кольцевые ступеньки.
-	comb.add_child(CsgBake.cyl(seat_or, Parts.mm(1.5), Vector3(seat_l, 0.0, 0.0), "x", SUB, 14))
-	comb.add_child(CsgBake.cyl(seat_or, Parts.mm(1.5), Vector3(seat_r_x, 0.0, 0.0), "x", SUB, 14))
+	# Сёдла — отдельные кольца с отверстием (_build_seat); «ступеньки» в теле корпуса
+	# не нужны: камера уже шире канала, а вырезы внутри камеры ничего не меняли.
 	CsgBake.attach(parent, comb, mat, "window")
+
+
+## Седло: кольцо с отверстием в камере (как у ОК) — воздух проходит, шар опирается на обод.
+static func _build_seat(
+	parent: Node, seat_x: float, seat_or: float, bore_r: float, body_s: float
+) -> void:
+	var t: float = Parts.mm(1.3) * body_s
+	var comb := CSGCombiner3D.new()
+	var UNION := CSGShape3D.OPERATION_UNION
+	var SUB := CSGShape3D.OPERATION_SUBTRACTION
+	comb.add_child(CsgBake.cyl(bore_r * 0.94, t, Vector3(seat_x, 0.0, 0.0), "x", UNION, 24))
+	comb.add_child(CsgBake.cyl(
+		seat_or, t + Parts.mm(0.6) * body_s, Vector3(seat_x, 0.0, 0.0), "x", SUB, 18
+	))
+	CsgBake.attach(
+		parent, comb, Parts.mat("shuttle_seat", Color(0.42, 0.44, 0.47), 0.55, 0.45), "internal"
+	)
 
 
 static func _build_internals(
@@ -120,20 +127,16 @@ static func _build_internals(
 	seat_r_x: float,
 	ball_r: float,
 	seat_or: float,
+	bore_r: float,
 	body_s: float
 ) -> void:
-	var seat_mat: Material = Parts.mat("shuttle_seat", Color(0.42, 0.44, 0.47), 0.55, 0.45)
-	Parts.cyl(
-		parent, seat_or * 1.35, Parts.mm(1.3) * body_s,
-		Vector3(seat_l, 0.0, 0.0), "x", seat_mat, 16, "internal"
-	)
-	Parts.cyl(
-		parent, seat_or * 1.35, Parts.mm(1.3) * body_s,
-		Vector3(seat_r_x, 0.0, 0.0), "x", seat_mat, 16, "internal"
-	)
-	# Касание седла снаружи камеры — без утопания в кольцо.
-	var x_left: float = seat_l + ball_r
-	var x_right: float = seat_r_x - ball_r
+	_build_seat(parent, seat_l, seat_or, bore_r, body_s)
+	_build_seat(parent, seat_r_x, seat_or, bore_r, body_s)
+	# Шар опирается на обод седла: центр на sqrt(R² − r²) от торца кольца, а не утапливается в него.
+	var t: float = Parts.mm(1.3) * body_s
+	var rest: float = sqrt(maxf(ball_r * ball_r - seat_or * seat_or, 0.0))
+	var x_left: float = seat_l + t * 0.5 + rest
+	var x_right: float = seat_r_x - t * 0.5 - rest
 	var ball := MeshInstance3D.new()
 	ball.name = "ShuttleBall"
 	var sph := SphereMesh.new()

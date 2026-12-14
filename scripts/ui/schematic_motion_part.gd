@@ -83,6 +83,12 @@ func _motion_sig(el) -> String:
 			return "qe|%.4f" % clampf(float(el.opening), 0.0, 1.0)
 		if acls == "shutoff":
 			return "zo|%.4f|%d" % [clampf(float(el.opening), 0.0, 1.0), int(el.valve_pos)]
+		if acls == "frl":
+			# Отсечной клапан БПВ: opening — плавный slide клеток 2/2.
+			return "fz|%.4f|%d|%d" % [
+				clampf(float(el.opening), 0.0, 1.0), int(el.valve_pos),
+				1 if Geom.frl_has_shutoff(el) else 0,
+			]
 		if acls == "relief":
 			var open_r: float = clampf(float(el.opening), 0.0, 1.0)
 			if bool(el.pressed):
@@ -118,6 +124,8 @@ func _draw() -> void:
 				Geom.draw_quick_exhaust_motion(self, _el)
 			elif acls2 == "shutoff":
 				Geom.draw_shutoff_motion(self, _el, font)
+			elif acls2 == "frl":
+				Geom.draw_frl_shutoff_motion(self, _el, font)
 			elif acls2 == "relief":
 				Geom.draw_relief_motion(self, _el)
 		"sensor":

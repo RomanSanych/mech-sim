@@ -866,7 +866,10 @@ static func _junction_ports(el) -> Array:
 
 
 ## Хвост УГО аксессуара: tip порта на кратной SCH_GRID (элемент на сетке → провод на сетке).
-static func _accessory_port_tip(_el = null) -> float:
+static func _accessory_port_tip(el = null) -> float:
+	if el != null and str(el.accessory_class) == "frl":
+		# Составной символ: ширина и tips зависят от состава (полный блок — ±100).
+		return float(_frl_layout(el)["tip"])
 	return SCH_GRID * 3.0 # 30
 
 
@@ -890,6 +893,13 @@ static func _accessory_local_bounds(el) -> Rect2:
 	if cls == "regulator":
 		# ГОСТ 2.781-96 п. 15 (повёрнут на 90°): tips ±30; пружина вверх (~−39), канал управления вниз (~+22,5).
 		return Rect2(-tip - pad, -39.0 - pad, (tip + pad) * 2.0, 39.0 + 22.5 + pad * 2.0)
+	if cls == "frl":
+		# Составной символ: рамка по содержимому (с клапаном — оба положения клеток и кнопок),
+		# подпись уставки — под нижней границей рамки.
+		var lay_f: Dictionary = _frl_layout(el)
+		var top_f: float = float(lay_f["frame_top"]) - pad
+		var bot_f: float = float(lay_f["frame_bottom"]) + 20.0 + pad
+		return Rect2(-tip - pad, top_f, (tip + pad) * 2.0, bot_f - top_f)
 	if cls == "shuttle" or cls == "and_valve":
 		# Tips ±30 по X и ±30 по Y (порт 3).
 		return Rect2(-tip - pad, -tip - pad, (tip + pad) * 2.0, (tip + pad) * 2.0)
@@ -930,6 +940,8 @@ static var _rotary_cylinder_ugo: Dictionary = {}
 ## Дроссель с ОК: регулируемый / фиксированный (DXF Проект1_Схема1).
 static var _throttle_check_ugo: Dictionary = {}
 static var _throttle_check_fixed_ugo: Dictionary = {}
+## Блок подготовки воздуха (FRL): фильтр-влагоотделитель + редуктор + маслораспылитель.
+static var _frl_ugo: Dictionary = {}
 
 
 static func _throttle_ugo_data() -> Dictionary:
@@ -963,6 +975,111 @@ static func _regulator_ugo_data() -> Dictionary:
 			_regulator_ugo = parsed
 			return _regulator_ugo
 	return _regulator_ugo
+
+
+static func _frl_ugo_data() -> Dictionary:
+	# Всегда с диска — правки JSON без перезапуска редактора.
+	var path := "res://data/symbols/frl_ugo.json"
+	if FileAccess.file_exists(path):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if typeof(parsed) == TYPE_DICTIONARY:
+			_frl_ugo = parsed
+	return _frl_ugo
+
+
+## Раскладка составного УГО БПВ по составу элемента: центры модулей (px, Y вниз),
+## сдвиг редуктора, габарит нарисованного, рамка и tips портов (кратно SCH_GRID).
+## Модули в естественных размерах ISO; полный состав — tips ±100.
+static func _frl_layout(el) -> Dictionary:
+	var data: Dictionary = _frl_ugo_data()
+	var mods: Dictionary = data.get("modules", {}) as Dictionary
+	var AccR = preload("res://scripts/domain/accessory_library.gd")
+	var has_shut: bool = AccR.frl_has_shutoff(el)
+	var has_filt: bool = AccR.frl_has_filter(el)
+	var has_lub: bool = AccR.frl_has_lubricator(el)
+	var reg_half: float = float(data.get("reg_half", 15.0))
+	var shut_half: float = float((mods.get("shutoff", {}) as Dictionary).get("half", 20.0))
+	var filt_half: float = float((mods.get("filter", {}) as Dictionary).get("half", 15.0))
+	var lub_half: float = float((mods.get("lubricator", {}) as Dictionary).get("half", 15.0))
+	# Модули слева направо при редукторе в нуле.
+	var filt_x: float = 0.0
+	if has_filt:
+		filt_x = -reg_half - float(data.get("gap_filter_reg", 10.0)) - filt_half
+	var shut_x: float = 0.0
+	if has_shut:
+		if has_filt:
+			shut_x = filt_x - filt_half - float(data.get("gap_shutoff_filter", 3.0)) - shut_half
+		else:
+			shut_x = -reg_half - float(data.get("gap_shutoff_reg", 10.0)) - shut_half
+	var lub_x: float = 0.0
+	if has_lub:
+		lub_x = reg_half + float(data.get("gap_reg_lub", 29.0)) + lub_half
+	var gauge: Dictionary = data.get("gauge", {}) as Dictionary
+	var gauge_x: float = reg_half + float(gauge.get("dx", 15.0))
+	var gauge_r: float = float(gauge.get("r", 12.0))
+	# Габарит нарисованного: слева — треугольник сброса редуктора, справа — манометр.
+	var exh: Dictionary = regulator_relief_exhaust_local()
+	var left: float = (exh["tip"] as Vector2).x
+	var right: float = gauge_x + gauge_r
+	if has_shut:
+		left = minf(left, shut_x - shut_half)
+	if has_filt:
+		left = minf(left, filt_x - filt_half)
+	if has_lub:
+		right = maxf(right, lub_x + lub_half)
+	var shift: float = -(left + right) * 0.5
+	var half: float = (right - left) * 0.5
+	var tip: float = maxf(SCH_GRID * 2.0, roundf((half + float(data.get("tail", 8.0))) / SCH_GRID) * SCH_GRID)
+	# Рамка: без клапана — как в ISO (1,5 квадрата над осью, 1,0 под осью); с клапаном — оба
+	# положения клеток и кнопок (клетки ездят на 40 px при переключении).
+	var pad: float = float(data.get("frame_pad", 3.0))
+	var frame_top: float = float(data.get("frame_top", -45.0))
+	var frame_bottom: float = float(data.get("frame_bottom", 30.0))
+	if has_shut:
+		var reach: float = VALVE_SQ * 1.5 + _valve_button_reach() + pad
+		frame_top = -reach
+		frame_bottom = reach
+	return {
+		"reg_x": shift,
+		"shutoff_x": shut_x + shift, "shutoff_half": shut_half,
+		"filter_x": filt_x + shift, "filter_half": filt_half,
+		"lubricator_x": lub_x + shift, "lubricator_half": lub_half,
+		"gauge_x": gauge_x + shift, "gauge_cy": float(gauge.get("cy", -27.0)), "gauge_r": gauge_r,
+		"left": left + shift, "right": right + shift, "tip": tip,
+		"frame_top": frame_top, "frame_bottom": frame_bottom,
+		"has_shutoff": has_shut, "has_filter": has_filt, "has_lubricator": has_lub,
+	}
+
+
+## Сдвиг полилинии УГО по X (модули составного символа стоят на своих осях).
+static func _shift_poly(pts: Array, dx: float) -> Array:
+	var out: Array = []
+	for p in pts:
+		if p is Array and p.size() >= 2:
+			out.append([float(p[0]) + dx, float(p[1])])
+	return out
+
+
+## Манометр БПВ: отвод от магистрали, кружок и стрелка (полилинии в координатах элемента).
+static func _frl_gauge_polys(lay: Dictionary) -> Array:
+	var out: Array = []
+	var gx: float = float(lay["gauge_x"])
+	var gy: float = float(lay["gauge_cy"])
+	var r: float = float(lay["gauge_r"])
+	out.append([[gx, 0.0], [gx, gy + r]])
+	var ring: Array = []
+	for i in 33:
+		var a: float = TAU * float(i) / 32.0
+		ring.append([gx + r * cos(a), gy + r * sin(a)])
+	out.append(ring)
+	# Стрелка масштабируется от радиуса (4,5 px при r = 8).
+	var k: float = r / 8.0
+	var nx: float = gx + 4.5 * k
+	var ny: float = gy - 4.5 * k
+	out.append([[gx, gy], [nx, ny]])
+	out.append([[nx, ny], [gx + 1.55 * k, gy - 3.98 * k]])
+	out.append([[nx, ny], [gx + 3.98 * k, gy - 1.55 * k]])
+	return out
 
 
 static func _shuttle_ugo_data() -> Dictionary:
@@ -1337,6 +1454,154 @@ static func _draw_check_part(
 		pts.append(_part_pt(el, origin, mirror, lerpf(x0, x1, t), y))
 	if pts.size() >= 2:
 		ci.draw_polyline(pts, ink_c, sw * 0.95, _stroke_aa())
+
+
+## Блок подготовки воздуха в рамке одного устройства: отсечной клапан → фильтр-влагоотделитель
+## → редуктор → маслораспылитель. Состав задаётся галочками окна свойств: снятый модуль не
+## рисуется, блок сжимается, tips портов подтягиваются (раскладка — _frl_layout).
+## Редуктор — тот же символ, что у КР (regulator_ugo.json), без хвостов портов: их заменяет
+## магистраль блока; сдвиг по X берётся из раскладки, сбросный треугольник и точки сброса 2D
+## идут за редуктором (regulator_relief_exhaust_local).
+## Отсечной клапан — тот же символ 2/2 NC с кнопками, что у отдельного крана, повёрнутый вдоль
+## потока (порт 1 слева, порт 2 справа); ромбы фильтра/маслораспылителя приходят из frl_ugo.json;
+## манометр — на отводе от выхода регулятора, всегда в рамке блока.
+## omit_motion — при Run клетки и кнопки клапана едут на слое анимации (draw_frl_shutoff_motion).
+static func _draw_frl_ugo(ci: CanvasItem, el, ink_c: Color, omit_motion: bool = false) -> void:
+	var data: Dictionary = _frl_ugo_data()
+	var reg: Dictionary = _regulator_ugo_data()
+	var lay: Dictionary = _frl_layout(el)
+	var sw: float = _stroke_w(1.65)
+	if _sch_has_zoom(ci) and not _library_preview:
+		sw = _stroke_w_zoom(1.65, _sch_zoom_of(ci))
+	var reg_x: float = float(lay["reg_x"])
+	var tip: float = float(lay["tip"])
+	var reg_half: float = float(data.get("reg_half", 15.0))
+	# Редуктор — со сдвигом по составу блока.
+	for fp in reg.get("fills", []) as Array:
+		if fp is Array:
+			var fpoly: PackedVector2Array = _poly_local_to_world(el, _shift_poly(fp as Array, reg_x))
+			if fpoly.size() >= 3:
+				ci.draw_colored_polygon(fpoly, ink_c)
+	for st in reg.get("strokes", []) as Array:
+		if st is Array and not _stroke_touches_port_tail(st as Array):
+			var poly: PackedVector2Array = _poly_local_to_world(el, _shift_poly(st as Array, reg_x))
+			if poly.size() >= 2:
+				ci.draw_polyline(poly, ink_c, sw, _stroke_aa())
+	for st2 in reg.get("dashed", []) as Array:
+		if st2 is Array:
+			var dpoly: PackedVector2Array = _poly_local_to_world(el, _shift_poly(st2 as Array, reg_x))
+			_draw_dashed_polyline(ci, dpoly, ink_c, sw * 0.95, 5.0, 3.5)
+	# Модули по составу: отсечной клапан, фильтр-влагоотделитель, маслораспылитель.
+	var mods: Dictionary = data.get("modules", {}) as Dictionary
+	for key in ["shutoff", "filter", "lubricator"]:
+		var k: String = str(key)
+		if not bool(lay["has_" + k]):
+			continue
+		var mod: Dictionary = mods.get(k, {}) as Dictionary
+		var mx: float = float(lay[k + "_x"])
+		for st3 in mod.get("strokes", []) as Array:
+			if st3 is Array:
+				var poly2: PackedVector2Array = _poly_local_to_world(el, _shift_poly(st3 as Array, mx))
+				if poly2.size() >= 2:
+					ci.draw_polyline(poly2, ink_c, sw, _stroke_aa())
+		for st4 in mod.get("dashed", []) as Array:
+			if st4 is Array:
+				var dpoly2: PackedVector2Array = _poly_local_to_world(el, _shift_poly(st4 as Array, mx))
+				_draw_dashed_polyline(ci, dpoly2, ink_c, sw * 0.95, 4.0, 3.0)
+	# Отсечной клапан 2/2: клетки, каналы и кнопки — кодом (в JSON только половина ширины клетки).
+	if bool(lay["has_shutoff"]) and not omit_motion:
+		_draw_frl_shutoff_valve(ci, el, lay)
+	# Магистраль: хвосты до tips и перемычки между модулями.
+	var anchors: Array = [-tip]
+	if bool(lay["has_shutoff"]):
+		anchors.append(float(lay["shutoff_x"]) - float(lay["shutoff_half"]))
+		anchors.append(float(lay["shutoff_x"]) + float(lay["shutoff_half"]))
+	if bool(lay["has_filter"]):
+		anchors.append(float(lay["filter_x"]) - float(lay["filter_half"]))
+		anchors.append(float(lay["filter_x"]) + float(lay["filter_half"]))
+	anchors.append(reg_x - reg_half)
+	anchors.append(reg_x + reg_half)
+	if bool(lay["has_lubricator"]):
+		anchors.append(float(lay["lubricator_x"]) - float(lay["lubricator_half"]))
+		anchors.append(float(lay["lubricator_x"]) + float(lay["lubricator_half"]))
+	anchors.append(tip)
+	for i in anchors.size() - 1:
+		var xa: float = float(anchors[i])
+		var xb: float = float(anchors[i + 1])
+		if xb - xa > 0.01:
+			ci.draw_polyline(_poly_local_to_world(el, [[xa, 0.0], [xb, 0.0]]), ink_c, sw, _stroke_aa())
+	# Манометр: отвод от выхода регулятора к кружку со стрелкой (всегда в рамке блока).
+	for gst in _frl_gauge_polys(lay):
+		var gpoly: PackedVector2Array = _poly_local_to_world(el, gst as Array)
+		if gpoly.size() >= 2:
+			ci.draw_polyline(gpoly, ink_c, sw, _stroke_aa())
+	# Рамка одного устройства — по габариту нарисованного (с клапаном — оба положения клеток).
+	var pad: float = float(data.get("frame_pad", 3.0))
+	var ftop: float = float(lay["frame_top"])
+	var fbot: float = float(lay["frame_bottom"])
+	var fl: float = float(lay["left"]) - pad
+	var fr2: float = float(lay["right"]) + pad
+	_draw_dashed_frame(ci, el, [[fl, ftop], [fr2, ftop], [fr2, fbot], [fl, fbot], [fl, ftop]], ink_c, sw)
+
+
+## Вылет кнопки ГОСТ 2.721-74 п.13е от грани клетки (шток + зазор + полка).
+static func _valve_button_reach() -> float:
+	return VALVE_M * (0.58 + 0.14 + 0.50)
+
+
+## Псевдоэлемент встроенного отсечного клапана БПВ: тот же 2/2 NC с кнопками, что у отдельного
+## крана, повёрнутый вдоль потока (rotation_quad + 1: порт 1 слева, порт 2 справа, клетка покоя
+## стоит на магистрали).
+static func _frl_shutoff_proxy(el, lay: Dictionary) -> FrlValveProxy:
+	var px := FrlValveProxy.new()
+	var AccZ3 = preload("res://scripts/domain/accessory_library.gd")
+	AccZ3.configure_shutoff_valve_ugo(px)
+	px.position = to_world(el, Vector2(float(lay["shutoff_x"]), VALVE_SQ * 0.5))
+	px.rotation_quad = int(el.rotation_quad) + 1
+	var vp = el.get("valve_pos")
+	px.valve_pos = clampi(int(vp) if vp != null else 0, 0, 1)
+	var op = el.get("opening")
+	px.opening = clampf(float(op) if op != null else 0.0, 0.0, 1.0)
+	var cl = el.get("command_left")
+	px.command_left = cl != null and bool(cl)
+	var cr = el.get("command_right")
+	px.command_right = cr != null and bool(cr)
+	return px
+
+
+## Клетки, каналы и кнопки встроенного отсечного клапана БПВ (без портов и тега — магистраль
+## рисует _draw_frl_ugo).
+static func _draw_frl_shutoff_valve(ci: CanvasItem, el, lay: Dictionary) -> void:
+	var px: FrlValveProxy = _frl_shutoff_proxy(el, lay)
+	var ValveCat = preload("res://scripts/domain/valve_catalog.gd")
+	var n: int = _valve_positions_count(px)
+	var body_w: float = float(n) * VALVE_SQ
+	var x0: float = -body_w * 0.5
+	var y0: float = -VALVE_SQ * 0.5
+	var y1: float = VALVE_SQ * 0.5
+	var slide: float = _valve_slide_x(px)
+	for i in n:
+		var xa: float = x0 + float(i) * VALVE_SQ + slide
+		var xb: float = xa + VALVE_SQ
+		_box(ci, px, xa, y0, xb, y1, INK)
+		_draw_valve_envelope(ci, px, ValveCat, i, xa, xb, y0, y1)
+	_draw_valve_operator(ci, px, "button", x0 - VALVE_OP + slide, x0 + slide, y0, y1, true, null)
+	_draw_valve_operator(ci, px, "button", x0 + body_w + slide, x0 + body_w + VALVE_OP + slide, y0, y1, false, null)
+
+
+## Есть ли в БПВ отсечной клапан (для слоя анимации — без импорта accessory_library в UI).
+static func frl_has_shutoff(el) -> bool:
+	var AccR = preload("res://scripts/domain/accessory_library.gd")
+	return AccR.frl_has_shutoff(el)
+
+
+## Слой анимации: встроенный отсечной клапан БПВ (плавный slide клеток по opening).
+static func draw_frl_shutoff_motion(ci: CanvasItem, el, font: Font = null) -> void:
+	if el == null or str(el.get("accessory_class")) != "frl":
+		return
+	if not frl_has_shutoff(el):
+		return
+	_draw_frl_shutoff_valve(ci, el, _frl_layout(el))
 
 
 ## Штриховая линия по полилинии (ГОСТ 2.303): каждый сегмент начинается
@@ -1884,15 +2149,7 @@ static func _draw_accessory(
 		"regulator":
 			_draw_regulator_ugo(ci, el, ink_c)
 		"frl":
-			_box(ci, el, -18.0, -12.0, 18.0, 12.0, ink_c)
-			_line(ci, el, Vector2(-tip_x, 0.0), Vector2(-18.0, 0.0), ink_c, 1.6)
-			_line(ci, el, Vector2(18.0, 0.0), Vector2(tip_x, 0.0), ink_c, 1.6)
-			_line(ci, el, Vector2(-6.0, -12.0), Vector2(-6.0, 12.0), ink_c, 1.2)
-			_line(ci, el, Vector2(6.0, -12.0), Vector2(6.0, 12.0), ink_c, 1.2)
-			# Чашка фильтра снизу.
-			_line(ci, el, Vector2(-4.0, 12.0), Vector2(-4.0, 18.0), ink_c, 1.3)
-			_line(ci, el, Vector2(4.0, 12.0), Vector2(4.0, 18.0), ink_c, 1.3)
-			_line(ci, el, Vector2(-4.0, 18.0), Vector2(4.0, 18.0), ink_c, 1.3)
+			_draw_frl_ugo(ci, el, ink_c, omit_motion)
 		"shutoff":
 			_draw_shutoff_ugo(ci, el, font, selected, hover_port, omit_motion)
 			return
@@ -1907,7 +2164,9 @@ static func _draw_accessory(
 	# Дроссель/ОК/ресивер/КР: величины только в тултипе.
 	if show_values and cls == "frl":
 		var lab: String = "%.1f бар" % float(el.set_pressure_bar)
-		_text(ci, el, font, Vector2(-16.0, 26.0), lab, 10, Color(0.25, 0.35, 0.5, 0.9))
+		var lay_v: Dictionary = _frl_layout(el)
+		# Подпись уставки — под нижней границей рамки.
+		_text(ci, el, font, Vector2(float(lay_v["reg_x"]) - 16.0, float(lay_v["frame_bottom"]) + 16.0), lab, 10, Color(0.25, 0.35, 0.5, 0.9))
 	_draw_element_tag(ci, el, font, 12, selected)
 
 
@@ -2682,7 +2941,7 @@ static func _fill_ellipse(ci: CanvasItem, el, center: Vector2, rx: float, ry: fl
 
 
 ## Локаль острия треугольника выхлопа КР и направление «от квадрата» (без rotation_quad).
-static func regulator_relief_exhaust_local() -> Dictionary:
+static func regulator_relief_exhaust_local(el = null) -> Dictionary:
 	var data: Dictionary = _regulator_ugo_data()
 	var tip_a: Array = data.get("exhaust_tip", [-22.5, -8.0]) as Array
 	var dir_a: Array = data.get("exhaust_dir", [-1.0, 0.0]) as Array
@@ -2692,6 +2951,9 @@ static func regulator_relief_exhaust_local() -> Dictionary:
 		dir = Vector2.LEFT
 	else:
 		dir = dir.normalized()
+	# БПВ: редуктор в составном символе сдвинут по составу блока.
+	if el != null and str(el.accessory_class) == "frl":
+		tip.x += float(_frl_layout(el)["reg_x"])
 	return {"tip": tip, "dir": dir}
 
 
@@ -4166,7 +4428,7 @@ static func _draw_gost_pushbutton(ci: CanvasItem, el, body_x: float, sign: float
 	var half_h := VALVE_M * 0.40
 	var gap := VALVE_M * 0.14
 	var rod := VALVE_M * 0.58
-	var spine_x := body_x + sign * (rod + gap + prong)
+	var spine_x := body_x + sign * _valve_button_reach()
 	var prong_x := spine_x - sign * prong
 	var rod_x := prong_x - sign * gap
 	var ya := mid - half_h
@@ -4749,6 +5011,26 @@ static func _draw_sensor_contact_blade(ci: CanvasItem, el, col: Color, _sw: floa
 		else:
 			ci.draw_line(to_world(el, Vector2(mid_x, y_term_a)), to_world(el, Vector2(mid_x - no_rise, y_term_b)), col, sw_c, _stroke_aa())
 
+
+
+## Псевдоэлемент встроенного отсечного клапана БПВ (поля УГО 2/2 NC, как у отдельного крана).
+class FrlValveProxy extends RefCounted:
+	var kind := "accessory"
+	var accessory_class := "shutoff"
+	var position := Vector2.ZERO
+	var rotation_quad := 0
+	var valve_ways := 2
+	var valve_positions := 2
+	var valve_center := "none"
+	var valve_nc_no := "nc"
+	var rest_pos := 0
+	var valve_pos := 0
+	var opening := 0.0
+	var op_left := "button"
+	var op_right := "button"
+	var spool_envelopes := PackedStringArray()
+	var command_left := false
+	var command_right := false
 
 
 class ThumbElement extends RefCounted:

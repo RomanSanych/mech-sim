@@ -368,6 +368,10 @@ class Element extends RefCounted:
 	var volume_l := 1.0 # литры — ресивер
 	var reservoir_ports := 1 # 1…5 бобышек сверху на ресивере
 	var set_pressure_bar := 6.0 # уставка редуктора / FRL
+	## БПВ: состав блока. Снятый модуль убирается из УГО и 3D; в физике влияет только отсечной.
+	var frl_has_shutoff := true
+	var frl_has_filter := true
+	var frl_has_lubricator := true
 	## Редуктор: колпачок поднят (разблокирован) — можно крутить уставку в 3D.
 	var regulator_unlocked := false
 	## Обратный клапан: давление открытия (crack), бар изб. (каталог ISO/производитель).
@@ -509,6 +513,10 @@ class Element extends RefCounted:
 			"port_q": port_q.duplicate(),
 			"junction_style": junction_style, "junction_ports": junction_ports,
 			"accessory_class": accessory_class, "opening": opening,
+		# Отсечной клапан FRL: отдельное поле — общий valve_pos у старых файлов = 0 «не задано».
+		"frl_shutoff_pos": valve_pos if str(accessory_class) == "frl" else 0,
+			"frl_has_shutoff": frl_has_shutoff, "frl_has_filter": frl_has_filter,
+			"frl_has_lubricator": frl_has_lubricator,
 			"volume_l": volume_l, "reservoir_ports": reservoir_ports,
 			"set_pressure_bar": set_pressure_bar,
 			"regulator_unlocked": regulator_unlocked,
@@ -793,6 +801,10 @@ func add_element(kind: String, at: Vector2) -> Element:
 			AccLib.configure_shutoff_valve_ugo(el)
 			el.valve_pos = 0
 			el.opening = 0.0
+		elif str(el.accessory_class) == "frl":
+			# Отсечной клапан блока: по умолчанию открыт.
+			el.valve_pos = 1
+			el.opening = 1.0
 		elif float(el.tube_od_mm) < 1.0:
 			TubeFit.apply_armature_od(el, 6.0)
 		el.tag_prefix = AccLib.gost_tag_prefix(el)
@@ -1973,6 +1985,8 @@ func element_sim_tip(el_id: int) -> String:
 				lines.append(SimV.tip_kv("Давление открытия", "%.2f бар" % float(el.crack_pressure_bar)))
 			elif cls_e in ["regulator", "frl"]:
 				lines.append(SimV.tip_kv("Уставка", "%.2f бар" % float(el.set_pressure_bar)))
+				if cls_e == "frl" and el.frl_has_shutoff:
+					lines.append(SimV.tip_kv("Отсечной клапан", "Открыт" if int(el.valve_pos) >= 1 else "Закрыт"))
 			elif cls_e == "reservoir":
 				lines.append(SimV.tip_kv("Объём (V)", "%.1f л" % float(el.volume_l)))
 			elif cls_e == "shutoff":
@@ -2049,6 +2063,8 @@ func element_sim_tip(el_id: int) -> String:
 				lines.append(SimV.tip_kv("Уставка", "%.2f бар" % float(el.set_pressure_bar)))
 				lines.append(SimV.tip_kv("Порт 1 · давление (P)", SimV.format_bar(p1)))
 				lines.append(SimV.tip_kv("Порт 2 · давление (P)", SimV.format_bar(p2)))
+				if str(el.accessory_class) == "frl" and el.frl_has_shutoff:
+					lines.append(SimV.tip_kv("Отсечной клапан", "Открыт" if int(el.valve_pos) >= 1 else "Закрыт"))
 			elif str(el.accessory_class) == "shutoff":
 				var st_z: String = "Открыт" if float(el.opening) > 0.5 else "Закрыт"
 				lines.append(SimV.tip_kv("Состояние", st_z))
@@ -3253,6 +3269,15 @@ func _element_from_pack(item: Dictionary) -> Element:
 		el.valve_pos = clampi(int(item.get("valve_pos", 0)), 0, 1)
 		if not item.has("opening"):
 			el.opening = float(el.valve_pos)
+	elif str(el.accessory_class) == "frl":
+		# Отсечной клапан блока: по умолчанию открыт. Общий valve_pos в старых файлах = 0 «не задано»,
+		# поэтому состояние берётся из отдельного поля frl_shutoff_pos; opening — поза анимации.
+		el.valve_pos = clampi(int(item.get("frl_shutoff_pos", 1)), 0, 1)
+		el.opening = float(el.valve_pos)
+		# Состав блока: в старых файлах полей нет — полный блок (клапан + влагоотделитель + лубрикатор).
+		el.frl_has_shutoff = bool(item.get("frl_has_shutoff", true))
+		el.frl_has_filter = bool(item.get("frl_has_filter", true))
+		el.frl_has_lubricator = bool(item.get("frl_has_lubricator", true))
 	el.volume_l = maxf(float(item.get("volume_l", 1.0)), 0.05)
 	el.reservoir_ports = clampi(int(item.get("reservoir_ports", 1)), 1, 5)
 	# Верхний предел уставки — по старшему ряду каталога (редуктор MS-LR D7: 0,5…12 бар).
@@ -4384,9 +4409,11 @@ func accessory_area(el: Element) -> float:
 			var qn: float = clampf(float(el.flow_nl_min), 10.0, 20000.0)
 			return 1.2e-6 * clampf(qn / 600.0, 0.05, 12.0)
 		"shuttle":
-			# Festo OS: Qn @ 6→5 бар, база G1/4 ≈ 1170.
+			# Festo OS: Qn @ 6→5 бар. valve_cv здесь производный (Qn/1000) и в площади не участвует —
+			# иначе расход учитывается дважды и площадь растёт квадратично от Qn.
+			# База 1000 Nl/мин ↔ 1,2 мм² (как у ОК: 600 ↔ 1,2 мм²); ряд G1/4 (1170) даёт 1,404 мм².
 			var qn_s: float = clampf(float(el.flow_nl_min), 50.0, 20000.0)
-			return base * clampf(qn_s / 1170.0, 0.25, 8.0)
+			return 1.2e-6 * clampf(qn_s / 1000.0, 0.25, 8.0)
 		"and_valve":
 			# Dual-pressure / AND: Qn @ 6→5 бар, база G1/4 ≈ 1000.
 			var qn_a: float = clampf(float(el.flow_nl_min), 50.0, 20000.0)
@@ -4824,19 +4851,25 @@ func _accessory_regulator_flow(el: Element, e1: Dictionary, e2: Dictionary, area
 	# Мёртвая зона 5 кПа и «пол» 0,05 давали предельный цикл: один субшаг на минимальном сечении
 	# переливал лишнее, p2 прыгал ±0,04 бар с периодом 7 кадров — механика в рентгене дёргалась.
 	# Сейчас седло открыто ровно настолько, насколько не хватает до уставки, и не качает выше неё.
+	# FRL: отсечной клапан между регулятором и выходом. Закрыт — выход отсечён от регулятора:
+	# нет ни подпитки, ни сброса, ни обратного потока. Площадь ~ open², как у отсечного крана.
+	var shut: float = 1.0
+	if str(el.accessory_class) == "frl" and el.frl_has_shutoff:
+		var op_f: float = clampf(float(el.opening), 0.0, 1.0)
+		shut = 0.0 if op_f < 0.02 else op_f * op_f
 	var need: float = clampf(err / BAND_PA, 0.0, 1.0)
-	if set_b > SHUT_BAR and need > 0.0 and p1 > p2 + 5.0e3:
-		_pour(e1, e2, area * need, acc, pmap, mmap, vols, h, p_set)
+	if shut > 0.0 and set_b > SHUT_BAR and need > 0.0 and p1 > p2 + 5.0e3:
+		_pour(e1, e2, area * need * shut, acc, pmap, mmap, vols, h, p_set)
 	# Relief только при явном переборе над уставкой (не трогаем, если крутим уставку вверх).
-	if p2 > p_set + 1.2e4:
+	if shut > 0.0 and p2 > p_set + 1.2e4:
 		var over: float = clampf((p2 - p_set) / 1.5e5, 0.08, 1.2)
-		var relief_area: float = area * 0.7 * over
+		var relief_area: float = area * 0.7 * over * shut
 		_pour(e2, {"key": "", "p": ATM}, relief_area, acc, pmap, mmap, vols, h)
 		# Хвост viz зажигаем в step() после субшагов (~0.55 с).
 		_relief_latch[int(el.id)] = true
 	# Обратный поток (return flow, Festo MS-LR): вторичная сторона выше питания — газ уходит в линию питания.
-	if p2 > p1 + 5.0e3:
-		_pour(e2, e1, area, acc, pmap, mmap, vols, h)
+	if shut > 0.0 and p2 > p1 + 5.0e3:
+		_pour(e2, e1, area * shut, acc, pmap, mmap, vols, h)
 
 
 ## Плавный поворот отсечного крана к valve_pos (и в Run, и для UGO/3D).
@@ -4845,7 +4878,7 @@ func _tick_shutoff_animation(frame_dt: float) -> void:
 	if dt <= 0.0:
 		return
 	for el in elements:
-		if el != null and str(el.kind) == "accessory" and str(el.accessory_class) == "shutoff":
+		if el != null and str(el.kind) == "accessory" and str(el.accessory_class) in ["shutoff", "frl"]:
 			AccLib.advance_shutoff(el, dt)
 
 
@@ -5258,6 +5291,20 @@ func open_port_viz_q(el: Element, port: String) -> float:
 			var rho2: float = maxf(p2 / (R_AIR * gas_t), 0.05)
 			return -mdot2 / rho2
 		return 0.0
+	# Клапан «ИЛИ»: выхлоп только через порт 3; вход, запертый шариком, выхлопа не даёт.
+	if str(el.kind) == "accessory" and str(el.accessory_class) == "shuttle":
+		var side_s: float = clampf(float(el.opening), 0.0, 1.0)
+		if pname == "3":
+			var q3: float = _open_atm_thru_viz_q(el, 1)
+			if absf(q3) > 1.0e-9:
+				return q3
+		elif (pname == "1" and side_s <= 0.35) or (pname == "2" and side_s >= 0.65):
+			return 0.0
+		var pa_s: float = float(el.port_press.get(pname, ATM)) if el.get("port_press") != null else ATM
+		var area_s: float = _open_port_atm_area(el)
+		var mdot_s: float = mass_flow(pa_s, ATM, area_s, gas_t)
+		var rho_s: float = maxf(pa_s / (R_AIR * gas_t), 0.05)
+		return -mdot_s / rho_s
 	# Арматура/ресивер: при открытом порте port_q≈0 (вход по трубке и выход в ATM гасятся
 	# в одном ключе). Для 2D/3D — сквозной расход по трубкам + запас по ΔP.
 	if str(el.kind) == "accessory":
@@ -5383,7 +5430,7 @@ func _open_port_atm_area(el: Element) -> float:
 
 ## Сквозной расход «трубки → открытый порт → атмосфера» для анимации (м³/с, <0 = наружу).
 ## port_q на открытом порту ≈0: приток и выхлоп гасятся в одном ключе за шаг.
-func _open_atm_thru_viz_q(el: Element) -> float:
+func _open_atm_thru_viz_q(el: Element, denom: int = 0) -> float:
 	if el == null:
 		return 0.0
 	var open_n: int = 0
@@ -5406,6 +5453,9 @@ func _open_atm_thru_viz_q(el: Element) -> float:
 			open_n += 1
 	if open_n < 1:
 		return 0.0
+	# denom > 0 — делитель вместо числа свободных портов (клапан «ИЛИ»: выхлоп только через 3).
+	if denom > 0:
+		open_n = denom
 	# Суммарный приток из трубок в элемент (flow_vis >0 = A→B).
 	var q_in: float = 0.0
 	for w in wires:

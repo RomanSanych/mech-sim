@@ -211,8 +211,9 @@ static func _apply_xray_node(
 			if gi.has_meta("xray_lit"):
 				gi.remove_meta("xray_lit")
 			gi.visible = true
-		elif role == "internal":
-			gi.visible = true
+		elif role == "internal" or role == "duct":
+			# duct — каналы тракта: в обычном режиме скрыты, в рентгене ведут себя как internal.
+			gi.visible = on or role == "internal"
 			_ensure_xray_base(gi)
 			if on:
 				var mat := gi.material_override as StandardMaterial3D

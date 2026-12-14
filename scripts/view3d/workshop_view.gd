@@ -30,6 +30,7 @@ const IsoShutoff = preload("res://scripts/view3d/iso_shutoff.gd")
 const AccLib = preload("res://scripts/domain/accessory_library.gd")
 const IsoReservoir = preload("res://scripts/view3d/iso_reservoir.gd")
 const IsoRegulator = preload("res://scripts/view3d/iso_regulator.gd")
+const IsoFrl = preload("res://scripts/view3d/iso_frl.gd")
 const ElectroLib = preload("res://scripts/domain/electro_library.gd")
 const Geom = preload("res://scripts/domain/symbol_geom.gd")
 const UiTheme = preload("res://scripts/app/ui_theme.gd")
@@ -425,10 +426,13 @@ func handle_view_event(event: InputEvent) -> void:
 			_module_moved = false
 			if was_click_reg and circuit != null:
 				var rel = circuit.get_element(reg_id)
-				if rel != null and str(rel.accessory_class) == "regulator":
+				if rel != null and str(rel.accessory_class) in ["regulator", "frl"]:
 					rel.regulator_unlocked = not bool(rel.regulator_unlocked)
 					if reg_root != null and is_instance_valid(reg_root):
-						IsoRegulator.apply_knob(reg_root, rel)
+						if str(rel.accessory_class) == "frl":
+							IsoFrl.apply_knob(reg_root, rel)
+						else:
+							IsoRegulator.apply_knob(reg_root, rel)
 					circuit.notify(
 						"Ручка разблокирована — крутите для уставки" if bool(rel.regulator_unlocked)
 						else "Ручка заблокирована"
@@ -1088,7 +1092,11 @@ func hover_tip_at(screen: Vector2 = Vector2.INF) -> String:
 	if not reg_hit.is_empty():
 		var rid: int = int(reg_hit.get("id", -1))
 		var rroot: Node3D = reg_hit.get("root", null) as Node3D
-		var knob: Node3D = rroot.get_node_or_null("RegulatorKnob") as Node3D if rroot != null else null
+		var knob: Node3D = null
+		if rroot != null:
+			knob = rroot.get_node_or_null("RegSection/RegulatorKnob") as Node3D
+			if knob == null:
+				knob = rroot.get_node_or_null("RegulatorKnob") as Node3D
 		_show_hover_hl_node(knob if knob != null else rroot)
 		var rel = circuit.get_element(rid)
 		circuit.set_hover("workshop", rid, "", -1)
@@ -1096,6 +1104,24 @@ func hover_tip_at(screen: Vector2 = Vector2.INF) -> String:
 			var lock_s: String = "разблокирована" if bool(rel.regulator_unlocked) else "заблокирована"
 			return "%s\nОрган: ручка уставки (%s)" % [circuit.element_sim_tip(rid), lock_s]
 		return "Редуктор · ручка уставки"
+	# Ручка отсечного клапана (кран и блок FRL) — подсветить только её, а не весь элемент.
+	var sh_hit: Dictionary = _pick_shutoff_handle(origin, dir)
+	if not sh_hit.is_empty():
+		var sid: int = int(sh_hit.get("id", -1))
+		var sroot: Node3D = sh_hit.get("root", null) as Node3D
+		var shandle: Node3D = null
+		if sroot != null:
+			if str(sh_hit.get("cls", "shutoff")) == "frl":
+				shandle = sroot.get_node_or_null("ShutoffHandle") as Node3D
+			else:
+				shandle = sroot.get_node_or_null("ShutoffRotor/Handle") as Node3D
+		_show_hover_hl_node(shandle if shandle != null else sroot)
+		var sel = circuit.get_element(sid)
+		circuit.set_hover("workshop", sid, "", -1)
+		if sel != null and circuit != null:
+			var st_s: String = "открыт" if int(sel.valve_pos) == 1 else "закрыт"
+			return "%s\nОрган: ручка отсечного клапана (%s)" % [circuit.element_sim_tip(sid), st_s]
+		return "Отсечной клапан · ручка"
 	# Пневматика / прочие машины.
 	var mid: int = _pick_machine(origin, dir)
 	if mid >= 0:
@@ -1845,7 +1871,7 @@ func _process(dt: float) -> void:
 	# Вне Run тоже крутим рукоятку отсечного к цели (клик в 3D/схеме).
 	if not circuit.running:
 		for el_z in circuit.elements:
-			if el_z != null and str(el_z.kind) == "accessory" and str(el_z.accessory_class) == "shutoff":
+			if el_z != null and str(el_z.kind) == "accessory" and str(el_z.accessory_class) in ["shutoff", "frl"]:
 				AccLib.advance_shutoff(el_z, dt)
 	var cyl_moving: bool = circuit.running and _any_cylinder_moving()
 	# Не вызывать _hoses_are_ready() каждый кадр — O(wires) по meta/mesh.
@@ -2462,6 +2488,13 @@ func _sync_machines(sim_light: bool = false) -> void:
 			acc_sig = "and_valve:v3"
 		elif acc_sig == "relief":
 			acc_sig = "relief:v2:%s" % str(el.port_3)
+		elif acc_sig == "frl":
+			# Состав блока меняет геометрию — по нему пересобирается модель.
+			acc_sig = "frl:v2:%d:%d:%d" % [
+				1 if bool(el.frl_has_shutoff) else 0,
+				1 if bool(el.frl_has_filter) else 0,
+				1 if bool(el.frl_has_lubricator) else 0,
+			]
 		elif acc_sig == "reservoir":
 			acc_sig = "reservoir:v2:%.2f:%d" % [float(el.volume_l), int(el.reservoir_ports)]
 		var fit_sig: String = "%s:%.1f:%.1f:%s" % [
@@ -2600,7 +2633,7 @@ func _sync_machine_runtime(el, root: Node3D, frame: int, pviz_max: float, sim_li
 			IsoValve.update_spool(root, el, do_viz)
 			_sync_actuators_from_commands(el, root)
 			root.set_meta("rt_valve", vcmd)
-	if el.kind == "accessory" and str(el.accessory_class) in ["throttle", "throttle_fixed", "throttle_check", "throttle_check_fixed", "check", "regulator", "shuttle", "and_valve", "quick_exhaust", "shutoff", "relief"]:
+	if el.kind == "accessory" and str(el.accessory_class) in ["throttle", "throttle_fixed", "throttle_check", "throttle_check_fixed", "check", "regulator", "frl", "shuttle", "and_valve", "quick_exhaust", "shutoff", "relief"]:
 		var p1v: float = float(el.port_press.get("1", 101325.0)) if el.get("port_press") != null else 101325.0
 		var p2v: float = float(el.port_press.get("2", 101325.0)) if el.get("port_press") != null else 101325.0
 		var open_sig: String = "%.3f|%.2f|%.0f|%.0f|%d|%s" % [
@@ -2626,6 +2659,10 @@ func _sync_machine_runtime(el, root: Node3D, frame: int, pviz_max: float, sim_li
 				IsoShutoff.apply_opening(root, el)
 			elif str(el.accessory_class) == "regulator":
 				IsoRegulator.apply_knob(root, el)
+			elif str(el.accessory_class) == "frl":
+				IsoFrl.apply_knob(root, el)
+				IsoFrl.apply_shutoff(root, el)
+				IsoFrl.apply_gauge(root, maxf(0.0, (p2v - 101325.0) / 100000.0))
 			root.set_meta("rt_open", open_sig)
 	# CSG → mesh: повторно применить рентген (вкл/выкл) после bake (арматура, переходник…).
 	if str(el.kind) in ["accessory", "junction", "valve", "cylinder", "rotary_cylinder", "air_motor"]:
@@ -3194,11 +3231,11 @@ func _build_accessory_3d(parent: Node3D, el) -> Dictionary:
 		return IsoReservoir.build(parent, el)
 	if cls == "regulator":
 		return IsoRegulator.build(parent, el)
+	if cls == "frl":
+		return IsoFrl.build(parent, el)
 	# Прокси 3D до отдельных моделей остальных аксессуаров.
 	var info := {"ports": {}, "dirs": {}}
 	var size := Vector3(Parts.mm(36.0), Parts.mm(28.0), Parts.mm(28.0))
-	if cls == "frl":
-		size = Vector3(Parts.mm(55.0), Parts.mm(40.0), Parts.mm(40.0))
 	Parts.box(parent, size, Vector3.ZERO, Parts.mat("acc_body", Color(0.78, 0.82, 0.86), 0.15, 0.55), "shell")
 	var tip1 := Vector3(-size.x * 0.5 - Parts.mm(6.0), 0.0, 0.0)
 	var tip2 := Vector3(size.x * 0.5 + Parts.mm(6.0), 0.0, 0.0)
@@ -3206,9 +3243,6 @@ func _build_accessory_3d(parent: Node3D, el) -> Dictionary:
 	info["ports"]["2"] = tip2
 	info["dirs"]["1"] = Vector3.LEFT
 	info["dirs"]["2"] = Vector3.RIGHT
-	if cls == "frl":
-		parent.set_meta("relief_local", Vector3(0.0, -size.y * 0.5 - Parts.mm(2.0), 0.0))
-		parent.set_meta("relief_dir", Vector3.DOWN)
 	var label := Label3D.new()
 	label.name = "Tag"
 	label.text = str(el.tag)
@@ -8829,7 +8863,10 @@ func _begin_pick(screen: Vector2) -> void:
 			AccLib.toggle_shutoff(sel)
 			var sroot: Node3D = shut_hit.get("root") as Node3D
 			if sroot != null:
-				IsoShutoff.apply_opening(sroot, sel)
+				if str(shut_hit.get("cls", "shutoff")) == "frl":
+					IsoFrl.apply_shutoff(sroot, sel)
+				else:
+					IsoShutoff.apply_opening(sroot, sel)
 			circuit.select_only(sid, "workshop")
 			sim_control_changed.emit()
 		return
@@ -9389,7 +9426,7 @@ func _on_drag(event: InputEventMouseMotion) -> void:
 		if event.position.distance_to(_module_press) > 4.0:
 			_module_moved = true
 		var reg = circuit.get_element(_actuate_el_id) if circuit != null else null
-		if reg == null or str(reg.accessory_class) != "regulator":
+		if reg == null or str(reg.accessory_class) not in ["regulator", "frl"]:
 			return
 		if not bool(reg.regulator_unlocked):
 			return
@@ -9400,7 +9437,10 @@ func _on_drag(event: InputEventMouseMotion) -> void:
 			IsoRegulator.SET_MIN_BAR, IsoRegulator.SET_MAX_BAR
 		)
 		if _module_hit_node != null and is_instance_valid(_module_hit_node):
-			IsoRegulator.apply_knob(_module_hit_node, reg)
+			if str(reg.accessory_class) == "frl":
+				IsoFrl.apply_knob(_module_hit_node, reg)
+			else:
+				IsoRegulator.apply_knob(_module_hit_node, reg)
 		return
 	if _drag == "relief_screw":
 		var rsc = circuit.get_element(_actuate_el_id) if circuit != null else null
@@ -9680,15 +9720,24 @@ func _pick_regulator_knob(origin: Vector3, dir: Vector3) -> Dictionary:
 	var best_t: float = 1.0e9
 	var best: Dictionary = {}
 	for el in circuit.elements:
-		if str(el.kind) != "accessory" or str(el.accessory_class) != "regulator":
+		if str(el.kind) != "accessory" or str(el.accessory_class) not in ["regulator", "frl"]:
 			continue
 		var rec = _records.get(el.id, null)
 		if rec == null or not rec.has("root"):
 			continue
 		var root: Node3D = rec["root"] as Node3D
-		if root == null or not IsoRegulator.pick_knob(root, origin, dir):
+		if root == null:
 			continue
-		var knob: Node3D = root.get_node_or_null("RegulatorKnob") as Node3D
+		var hit: bool = false
+		if str(el.accessory_class) == "frl":
+			hit = IsoFrl.pick_knob(root, origin, dir)
+		else:
+			hit = IsoRegulator.pick_knob(root, origin, dir)
+		if not hit:
+			continue
+		var knob: Node3D = root.get_node_or_null("RegSection/RegulatorKnob") as Node3D
+		if knob == null:
+			knob = root.get_node_or_null("RegulatorKnob") as Node3D
 		var center: Vector3 = knob.global_position if knob != null else root.global_position
 		var t: float = origin.distance_to(center)
 		if t < best_t:
@@ -9703,20 +9752,28 @@ func _pick_shutoff_handle(origin: Vector3, dir: Vector3) -> Dictionary:
 	var best_t: float = 1.0e9
 	var best: Dictionary = {}
 	for el in circuit.elements:
-		if str(el.kind) != "accessory" or str(el.accessory_class) != "shutoff":
+		if str(el.kind) != "accessory" or str(el.accessory_class) not in ["shutoff", "frl"]:
 			continue
 		var rec = _records.get(el.id, null)
 		if rec == null or not rec.has("root"):
 			continue
 		var root: Node3D = rec["root"] as Node3D
-		if root == null or not IsoShutoff.pick_handle(root, origin, dir):
+		if root == null:
 			continue
-		var handle: Node3D = root.get_node_or_null("ShutoffRotor/Handle") as Node3D
+		var is_frl: bool = str(el.accessory_class) == "frl"
+		var ok: bool = IsoFrl.pick_shutoff(root, origin, dir) if is_frl else IsoShutoff.pick_handle(root, origin, dir)
+		if not ok:
+			continue
+		var handle: Node3D = null
+		if is_frl:
+			handle = root.get_node_or_null("ShutoffHandle") as Node3D
+		else:
+			handle = root.get_node_or_null("ShutoffRotor/Handle") as Node3D
 		var center: Vector3 = handle.global_position if handle != null else root.global_position
 		var t: float = origin.distance_to(center)
 		if t < best_t:
 			best_t = t
-			best = {"id": int(el.id), "root": root}
+			best = {"id": int(el.id), "root": root, "cls": str(el.accessory_class)}
 	return best
 
 

@@ -32,7 +32,7 @@ func sync(circuit, font: Font, active: bool, force_redraw: bool = false) -> void
 		# Anim: поршень ПЦ; вал поворотного ПЦ; шарик ИЛИ / тарелка быстрого выхлопа (корпус на Base);
 		# ключ датчика + свечение лампы (Base при Run заморожен).
 		var acls: String = str(el.get("accessory_class") if el.get("accessory_class") != null else "")
-		var is_motion_acc: bool = k == "accessory" and acls in ["shuttle", "quick_exhaust", "shutoff", "relief"]
+		var is_motion_acc: bool = k == "accessory" and acls in ["shuttle", "quick_exhaust", "shutoff", "relief", "frl"]
 		var is_runtime_el: bool = k == "sensor" or (
 			k == "electro" and str(el.get("electro_class") if el.get("electro_class") != null else "") == "lamp"
 		)

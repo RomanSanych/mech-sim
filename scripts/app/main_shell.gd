@@ -1413,6 +1413,9 @@ func _try_auto_open_review_scene() -> void:
 		elif path.contains("sensor") and workshop.has_method("aim_review_point"):
 			# Индуктивный БВ + алюминиевый ПЦ в зоне Sn + кабель к gland.
 			workshop.aim_review_point(Vector3(0.45, 1.42, 0.18), Vector3(0.85, 1.55, 0.55))
+		elif path.contains("frl") and workshop.has_method("aim_review_point"):
+			# Блок подготовки воздуха: передняя грань (+Z) ближайшего У1, порт 1 слева.
+			workshop.aim_review_point(Vector3(0.427, 1.33, 0.55), Vector3(0.50, 1.44, 1.02))
 		elif workshop.has_method("aim_review_cabinet"):
 			workshop.aim_review_cabinet()
 		# Ревью-демо: режимы viz до пуска (иначе КЗ успеет выбить АВ до тепловизора).
