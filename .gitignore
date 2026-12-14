@@ -7,6 +7,8 @@ exports/
 # Local / temp
 tmp_*/
 tmp_*.py
+# Внешний кэш карты проекта (472 КБ, не читать целиком — см. AGENTS.md)
+project_map.txt
 *.tmp
 .DS_Store
 Thumbs.db
