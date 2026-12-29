@@ -9,6 +9,7 @@ const OUT_PNP := "pnp"
 
 const FORM_NO := "no"
 const FORM_NC := "nc"
+const FORM_NO_NC := "no_nc"
 
 const SUPPLY_24DC := "24dc"
 const SUPPLY_220AC := "220ac"
@@ -93,7 +94,8 @@ static func normalize_output(t: String) -> String:
 
 
 static func normalize_form(t: String) -> String:
-	return FORM_NC if str(t).to_lower() == "nc" else FORM_NO
+	var form := t.to_lower()
+	return form if form in [FORM_NC, FORM_NO_NC] else FORM_NO
 
 
 static func normalize_supply(t: String) -> String:

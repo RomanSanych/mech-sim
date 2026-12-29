@@ -88,12 +88,9 @@ static func build(parent: Node3D, el) -> Dictionary:
 	Parts.cyl(parent, cable_r * 1.02, Parts.mm(1.2), cable_tip + Vector3(Parts.mm(0.4), 0.0, 0.0), "x", cable_mat, 14, "shell")
 	parent.set_meta("cable_exit_local", cable_tip)
 	parent.set_meta("cable_exit_dir", Vector3.LEFT)
-	info["ports"]["+"] = cable_tip
-	info["ports"]["OUT"] = cable_tip
-	info["ports"]["0"] = cable_tip
-	info["dirs"]["+"] = Vector3.LEFT
-	info["dirs"]["OUT"] = Vector3.LEFT
-	info["dirs"]["0"] = Vector3.LEFT
+	for port in IsoInductive.cable_ports(el):
+		info["ports"][port] = cable_tip
+		info["dirs"][port] = Vector3.LEFT
 	# Уставка только кнопками +/− на панели (винта на усилителе нет).
 
 	var zone := MeshInstance3D.new()

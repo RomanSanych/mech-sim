@@ -2527,6 +2527,8 @@ func _sync_machines(sim_light: bool = false) -> void:
 			str(el.get("supply_mode") if el.get("supply_mode") != null else "24dc"),
 			str(el.get("opto_role") if el.get("opto_role") != null else ""),
 		]
+		if el.kind == "sensor" and IsoInductive.has_dual_output(el):
+			sensor_sig += ":" + SensorSig.FORM_NO_NC
 		var sig := "%s|%s|%.3f|%.3f|%.3f|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%.2f|%s|%.2f|%.2f|%d|%d|%s|%s|%s|%s|%s|%.2f|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
 			el.kind, el.action, el.bore_mm, el.rod_mm, el.stroke_mm,
 			el.body_style, el.rod_mode, el.spring_side, el.rod_end, el.brake, el.port_name,
@@ -3455,6 +3457,8 @@ func _sync_dense_elec_batch() -> void:
 			var src0: Array = _electro_hose_source(ea, str(wire.a_port), eb, str(wire.b_port))
 			var pn: String = str(src0[1])
 			match pn:
+				"NC", "NO" when src0[0] != null and str(src0[0].kind) == "sensor" and IsoInductive.has_dual_output(src0[0]):
+					cid = "white" if pn == "NC" else "black"
 				"L", "L1", "+", "+24":
 					cid = "brown"
 				"L2", "OUT":
@@ -3558,6 +3562,8 @@ func _electro_port_gost_color(port_name: String) -> Color:
 
 func _electro_hose_color(ea, a_port: String, eb, b_port: String) -> Color:
 	var src: Array = _electro_hose_source(ea, a_port, eb, b_port)
+	if str(src[1]) in IsoInductive.NO_NC_PORTS and src[0] != null and str(src[0].kind) == "sensor" and IsoInductive.has_dual_output(src[0]):
+		return _sensor_core_color(str(src[1]))
 	return _electro_port_gost_color(str(src[1]))
 
 
@@ -5319,6 +5325,8 @@ func _sensor_gland_core_tip(gland_world: Vector3, port: String, sensor_id: int) 
 				order = PackedStringArray(["+", "-", "OUT"])
 			elif scls == "rtd":
 				order = preload("res://scripts/domain/rtd_nsx.gd").core_names(int(sel.wire_scheme))
+			elif IsoInductive.has_dual_output(sel):
+				order = PackedStringArray(IsoInductive.NO_NC_PORTS)
 			elif scls == "pressure_switch" or scls == "reed" \
 					or (not bool(sel.sensor_active) and SensorSig.normalize_output(str(sel.output_type)) == SensorSig.OUT_CONTACT):
 				order = PackedStringArray(["OUT", "0"])
@@ -5345,6 +5353,8 @@ func _sensor_cable_exit_world(sensor_id: int):
 	var ports: Dictionary = root.get_meta("ports") if root.has_meta("ports") else {}
 	if ports.has("OUT"):
 		return root.global_transform * ports["OUT"]
+	if ports.has("NO"):
+		return root.global_transform * ports["NO"]
 	return root.global_position
 
 
@@ -5680,6 +5690,8 @@ func _ensure_sensor_gland_visual(gland_world: Vector3, sheath_r: float, sensor_i
 				order = PackedStringArray(["+", "-", "OUT"])
 			elif sgcls == "rtd":
 				order = preload("res://scripts/domain/rtd_nsx.gd").core_names(int(sgel.wire_scheme))
+			elif IsoInductive.has_dual_output(sgel):
+				order = PackedStringArray(IsoInductive.NO_NC_PORTS)
 			elif sgcls == "pressure_switch" or sgcls == "reed":
 				order = PackedStringArray(["OUT", "0"])
 	var core_od: float = Circuit.wire_od_mm(0.75) * 0.001
@@ -5722,11 +5734,11 @@ func _sensor_core_color(port: String) -> Color:
 			return Circuit.line_color_from_id("brown")
 		"0", "-":
 			return Circuit.line_color_from_id("lightblue")
-		"OUT":
+		"OUT", "NO":
 			return Circuit.line_color_from_id("black")
 		"1":
 			return Circuit.line_color_from_id("brown")
-		"2":
+		"2", "NC":
 			return Circuit.line_color_from_id("white")
 		"3":
 			return Circuit.line_color_from_id("lightblue")

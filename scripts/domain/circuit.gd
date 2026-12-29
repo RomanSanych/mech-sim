@@ -459,7 +459,7 @@ class Element extends RefCounted:
 	var body_od_mm := 12.0
 	var supply_mode := "24dc" # 24dc | 220ac
 	var output_type := "npn" # npn | pnp | contact
-	var contact_form := "no" # no | nc
+	var contact_form := "no" # no | nc | no_nc
 	var detect_material := "" # override материала корпуса; "" = default по kind
 	var sensor_powered := false # runtime: питание головки
 	var sensor_target := false # runtime: цель в зоне / P ≥ уставки (без учёта питания)

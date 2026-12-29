@@ -5,6 +5,18 @@ extends RefCounted
 
 const Parts = preload("res://scripts/view3d/pneumo_parts.gd")
 const SensorDetect = preload("res://scripts/domain/sensor_detection.gd")
+const SensorSig = preload("res://scripts/domain/sensor_signal.gd")
+const NO_NC_PORTS := ["+", "NC", "NO", "0"]
+
+
+static func has_dual_output(el) -> bool:
+	return str(el.sensor_class) in ["inductive", "capacitive", "optical"] \
+			and SensorSig.normalize_output(str(el.output_type)) in [SensorSig.OUT_NPN, SensorSig.OUT_PNP] \
+			and SensorSig.normalize_form(str(el.contact_form)) == SensorSig.FORM_NO_NC
+
+
+static func cable_ports(el) -> Array:
+	return NO_NC_PORTS if has_dual_output(el) else ["+", "OUT", "0"]
 
 
 static func build(parent: Node3D, el) -> Dictionary:
@@ -57,12 +69,9 @@ static func build(parent: Node3D, el) -> Dictionary:
 	parent.set_meta("cable_exit_local", cable_tip)
 	parent.set_meta("cable_exit_dir", Vector3.LEFT)
 	# Три логических порта в одной точке выхода оболочки.
-	info["ports"]["+"] = cable_tip
-	info["ports"]["OUT"] = cable_tip
-	info["ports"]["0"] = cable_tip
-	info["dirs"]["+"] = Vector3.LEFT
-	info["dirs"]["OUT"] = Vector3.LEFT
-	info["dirs"]["0"] = Vector3.LEFT
+	for port in cable_ports(el):
+		info["ports"][port] = cable_tip
+		info["dirs"][port] = Vector3.LEFT
 
 	# Винт уставки на заднем торце (рядом с выходом кабеля, наружу по −X).
 	_add_threshold_screw(parent, Vector3(x_rear0 - Parts.mm(1.2), r * 0.45, 0.0), el)

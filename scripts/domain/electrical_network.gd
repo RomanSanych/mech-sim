@@ -242,12 +242,23 @@ static func _sensor_output_edges(el, edges: Array) -> void:
 	var sensing: bool = bool(el.pressed) if powered else false
 	el.pressed = sensing
 	el.lit = sensing
-	var form_no: bool = SensorSig.normalize_form(str(el.contact_form)) == SensorSig.FORM_NO
+	var form: String = SensorSig.normalize_form(str(el.contact_form))
+	var out_t: String = SensorSig.normalize_output(str(el.output_type))
+	if form == SensorSig.FORM_NO_NC:
+		el.sensor_closed = false
+		if str(el.sensor_class) not in ["inductive", "capacitive", "optical"] or out_t not in [SensorSig.OUT_NPN, SensorSig.OUT_PNP]:
+			return
+		var rail := _pkey(el.id, "0" if out_t == SensorSig.OUT_NPN else "+")
+		var supplied: bool = bool(el.sensor_powered)
+		el.sensor_closed = supplied and sensing # Отражает состояние выхода NO.
+		edges.append({"a": _pkey(el.id, "NO"), "b": rail, "closed": supplied and sensing})
+		edges.append({"a": _pkey(el.id, "NC"), "b": rail, "closed": supplied and not sensing})
+		return
+	var form_no: bool = form == SensorSig.FORM_NO
 	var closed: bool = sensing if form_no else (powered and not sensing)
 	if not powered and bool(el.sensor_active):
 		closed = false
 	el.sensor_closed = closed
-	var out_t: String = SensorSig.normalize_output(str(el.output_type))
 	match out_t:
 		SensorSig.OUT_NPN:
 			# Ключ между OUT и 0 (sinking).

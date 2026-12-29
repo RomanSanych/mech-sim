@@ -4514,6 +4514,19 @@ const SENSOR_DIV_X := -8.0
 ## Узкая правая область: mid≈10 → NO_RISE внутрь не задевает разделитель.
 const SENSOR_BODY_RIGHT := 28.0
 const SENSOR_LEAD := 40.0 # tip на SCH_GRID×4
+const INDUCTIVE_HH := 44.0 # ±40 и отступ от контура
+const INDUCTIVE_LEFT := SENSOR_BODY_RIGHT - 2.0 * INDUCTIVE_HH
+const INDUCTIVE_DIV_X := -22.0
+
+
+static func _sensor_body(el) -> Rect2:
+	if el.sensor_class == "inductive":
+		return Rect2(INDUCTIVE_LEFT, -INDUCTIVE_HH, 2.0 * INDUCTIVE_HH, 2.0 * INDUCTIVE_HH)
+	return Rect2(-SENSOR_HW, -SENSOR_HH, SENSOR_HW + SENSOR_BODY_RIGHT, 2.0 * SENSOR_HH)
+
+
+static func _sensor_div_x(el) -> float:
+	return INDUCTIVE_DIV_X if el.sensor_class == "inductive" else SENSOR_DIV_X
 
 
 static func _sensor_local_bounds(el) -> Rect2:
@@ -4526,11 +4539,16 @@ static func _sensor_local_bounds(el) -> Rect2:
 	if _sensor_is_rtd(el):
 		# Квадрат T слева + термосопротивление + tips 1…4 на ±30.
 		return Rect2(-34.0, -34.0, 34.0 + SENSOR_LEAD + 4.0, 68.0)
-	var left: float = -SENSOR_HW - 4.0
-	if _sensor_is_fiber_optical(el):
-		left = -SENSOR_LEAD - 4.0
-	var right: float = SENSOR_LEAD + 4.0
-	return Rect2(left, -SENSOR_HH - 4.0, right - left, SENSOR_HH * 2.0 + 8.0)
+	var bounds := _sensor_body(el).expand(Vector2(SENSOR_LEAD, 0))
+	if _sensor_is_fiber_optical(el) and not _sensor_is_no_nc(el):
+		bounds = bounds.expand(Vector2(-SENSOR_LEAD, 0))
+	return bounds.grow(4.0)
+
+
+static func _sensor_is_no_nc(el) -> bool:
+	return str(el.sensor_class) in ["inductive", "capacitive", "optical"] \
+		and SensorSig.normalize_output(str(el.output_type)) in [SensorSig.OUT_NPN, SensorSig.OUT_PNP] \
+		and SensorSig.normalize_form(str(el.contact_form)) == SensorSig.FORM_NO_NC
 
 
 static func _sensor_is_dry_contact(el) -> bool:
@@ -4592,7 +4610,7 @@ static func _sensor_port_ys(el) -> Dictionary:
 	var y_b: float = y_zero # NPN: OUT↔0
 	if SensorSig.normalize_output(str(el.output_type)) == SensorSig.OUT_PNP:
 		y_b = y_plus # PNP: OUT↔+
-	return {"+": y_plus, "OUT": y_out, "0": y_zero, "a": y_a, "b": y_b}
+	return {"+": y_plus, "OUT": y_out, "NC": -half, "NO": y_out, "0": y_zero, "a": y_a, "b": y_b}
 
 
 static func _sensor_ports(el) -> Array:
@@ -4619,6 +4637,13 @@ static func _sensor_ports(el) -> Array:
 		return _rtd_sensor_ports(el)
 	var tip_x: float = SENSOR_LEAD
 	var ys: Dictionary = _sensor_port_ys(el)
+	if _sensor_is_no_nc(el):
+		return [
+			{"name": "+", "local": Vector2(tip_x, float(ys["+"])), "normal": Vector2.RIGHT},
+			{"name": "NC", "local": Vector2(tip_x, float(ys["NC"])), "normal": Vector2.RIGHT},
+			{"name": "NO", "local": Vector2(tip_x, float(ys["NO"])), "normal": Vector2.RIGHT},
+			{"name": "0", "local": Vector2(tip_x, float(ys["0"])), "normal": Vector2.RIGHT},
+		]
 	var out: Array = []
 	# Пассивный сухой контакт (геркон): только 2 вывода — без «+».
 	if _sensor_is_dry_contact(el):
@@ -4745,18 +4770,21 @@ static func _draw_sensor(
 		return
 	var col: Color = ink()
 	var sw: float = _stroke_w(1.55)
-	var tl := to_world(el, Vector2(-SENSOR_HW, -SENSOR_HH))
-	var br := to_world(el, Vector2(SENSOR_BODY_RIGHT, SENSOR_HH))
-	ci.draw_rect(Rect2(tl, br - tl).abs(), col, false, sw, _stroke_aa())
+	var body := _sensor_body(el)
+	var div_x := _sensor_div_x(el)
+	var tl := to_world(el, body.position)
+	var br := to_world(el, body.end)
+	var outline := _stroke_w(2.6) if el.sensor_class == "inductive" else sw
+	ci.draw_rect(Rect2(tl, br - tl).abs(), col, false, outline, _stroke_aa())
 	ci.draw_line(
-		to_world(el, Vector2(SENSOR_DIV_X, -SENSOR_HH)),
-		to_world(el, Vector2(SENSOR_DIV_X, SENSOR_HH)),
+		to_world(el, Vector2(div_x, body.position.y)),
+		to_world(el, Vector2(div_x, body.end.y)),
 		col, sw, _stroke_aa()
 	)
 	_draw_sensor_sense_marks(ci, el, col, sw, font)
 	# omit_motion: корпус+выводы на Base; подвижный ключ — SchemeAnim.
 	_draw_sensor_leads_and_contact(ci, el, col, sw, omit_motion)
-	if _sensor_is_fiber_optical(el):
+	if _sensor_is_fiber_optical(el) and not _sensor_is_no_nc(el):
 		# Хвосты оптопортов влево на SCH_GRID.
 		ci.draw_line(
 			to_world(el, Vector2(-SENSOR_HW, -SCH_GRID * 2.0)),
@@ -4922,21 +4950,20 @@ static func draw_sensor_motion(ci: CanvasItem, el) -> void:
 
 
 static func _draw_sensor_sense_marks(ci: CanvasItem, el, col: Color, sw: float, font: Font = null) -> void:
-	var ix: float = (-SENSOR_HW + SENSOR_DIV_X) * 0.5
-	var col_top: float = -SENSOR_HH + 4.0
-	var col_bot: float = SENSOR_HH - 4.0
+	var body := _sensor_body(el)
+	var div_x := _sensor_div_x(el)
+	var ix: float = (body.position.x + div_x) * 0.5
+	var col_top: float = body.position.y + 4.0
+	var col_bot: float = body.end.y - 4.0
 	var mid_y: float = (col_top + col_bot) * 0.5
 	var iy: float = col_top + (mid_y - col_top) * 0.42
-	var i_h: float = 10.0
-	var i_w: float = 5.5
+	var i_h: float = 16.0 if el.sensor_class == "inductive" else 10.0
+	var i_w: float = 9.0 if el.sensor_class == "inductive" else 5.5
 	ci.draw_line(to_world(el, Vector2(ix - i_w * 0.5, iy - i_h * 0.5)), to_world(el, Vector2(ix + i_w * 0.5, iy - i_h * 0.5)), col, sw, _stroke_aa())
 	ci.draw_line(to_world(el, Vector2(ix, iy - i_h * 0.5)), to_world(el, Vector2(ix, iy + i_h * 0.5)), col, sw * 1.2, _stroke_aa())
 	ci.draw_line(to_world(el, Vector2(ix - i_w * 0.5, iy + i_h * 0.5)), to_world(el, Vector2(ix + i_w * 0.5, iy + i_h * 0.5)), col, sw, _stroke_aa())
 	var prox_c := Vector2(ix, mid_y + (col_bot - mid_y) * 0.48)
-	var pr: float = 7.0
-	pr = minf(pr, absf(ix - SENSOR_DIV_X) - 1.5)
-	pr = minf(pr, absf(ix + SENSOR_HW) - 1.5)
-	pr = maxf(pr, 5.0)
+	var pr: float = 13.0 if el.sensor_class == "inductive" else 7.0
 	var diamond := PackedVector2Array([
 		to_world(el, prox_c + Vector2(0, -pr)),
 		to_world(el, prox_c + Vector2(pr, 0)),
@@ -4957,13 +4984,32 @@ static func _draw_sensor_leads_and_contact(
 	ci: CanvasItem, el, col: Color, sw: float, omit_motion: bool = false
 ) -> void:
 	## mid_x — ось контакта; повисающие концы линий = внешние концы LEAD реле.
-	var mid_x: float = (SENSOR_DIV_X + SENSOR_BODY_RIGHT) * 0.5
+	var mid_x: float = (_sensor_div_x(el) + SENSOR_BODY_RIGHT) * 0.5
 	var ys: Dictionary = _sensor_port_ys(el)
 	var y_a: float = float(ys["a"])
 	var y_b: float = float(ys["b"])
 	var y_plus: float = float(ys["+"])
 	var y_out: float = float(ys["OUT"])
 	var y_zero: float = float(ys["0"])
+	if _sensor_is_no_nc(el):
+		# Общая шина от + у PNP, от 0 у NPN до дальней ветви.
+		var bus_x := mid_x - ElectroSym.GAP
+		var far_y := float(ys["NO"] if y_b == y_plus else ys["NC"])
+		ci.draw_polyline(PackedVector2Array([
+			to_world(el, Vector2(SENSOR_LEAD, y_b)),
+			to_world(el, Vector2(bus_x, y_b)),
+			to_world(el, Vector2(bus_x, far_y)),
+		]), col, sw, _stroke_aa())
+		var other_y := y_zero if y_b == y_plus else y_plus
+		ci.draw_line(to_world(el, Vector2(SENSOR_BODY_RIGHT, other_y)), to_world(el, Vector2(SENSOR_LEAD, other_y)), col, sw, _stroke_aa())
+		for branch in ["NC", "NO"]:
+			var fixed := Vector2(mid_x + ElectroSym.GAP, float(ys[branch]))
+			ci.draw_line(to_world(el, fixed), to_world(el, Vector2(SENSOR_LEAD, fixed.y)), col, sw, _stroke_aa())
+			if branch == "NC":
+				ci.draw_line(to_world(el, fixed), to_world(el, fixed + Vector2.UP * 4.0), col, sw, _stroke_aa())
+		if not omit_motion:
+			_draw_sensor_contact_blade(ci, el, col, sw)
+		return
 	for yv in [y_plus, y_out, y_zero]:
 		var y: float = float(yv)
 		if _sensor_is_dry_contact(el) and absf(y - y_plus) < 0.1:
@@ -4979,7 +5025,7 @@ static func _draw_sensor_leads_and_contact(
 
 
 static func _draw_sensor_contact_blade(ci: CanvasItem, el, col: Color, _sw: float) -> void:
-	var mid_x: float = (SENSOR_DIV_X + SENSOR_BODY_RIGHT) * 0.5
+	var mid_x: float = (_sensor_div_x(el) + SENSOR_BODY_RIGHT) * 0.5
 	var ys: Dictionary = _sensor_port_ys(el)
 	var y_a: float = float(ys["a"])
 	var y_b: float = float(ys["b"])
@@ -4988,6 +5034,14 @@ static func _draw_sensor_contact_blade(ci: CanvasItem, el, col: Color, _sw: floa
 	var lead: float = ElectroSym.LEAD_X
 	var no_rise: float = ElectroSym.NO_RISE
 	var sw_c: float = _stroke_w(ElectroSym.CONTACT_W)
+	if _sensor_is_no_nc(el):
+		for branch in ["NC", "NO"]:
+			var closed: bool = bool(el.sensor_powered) and (bool(el.sensor_target) == (branch == "NO"))
+			var y := float(ys[branch])
+			var pivot := Vector2(mid_x - ElectroSym.GAP, y)
+			var tip := Vector2(mid_x + ElectroSym.GAP, y - (0.0 if closed else no_rise))
+			ci.draw_line(to_world(el, pivot), to_world(el, tip), col, sw_c, _stroke_aa())
+		return
 	var dir_y: float = signf(y_b - y_a)
 	if absf(dir_y) < 0.5:
 		dir_y = 1.0

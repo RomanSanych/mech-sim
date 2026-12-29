@@ -2449,6 +2449,10 @@ func _add_general_sensor_params(box: VBoxContainer, el) -> void:
 	var is_pressure_switch: bool = str(el.sensor_class) == "pressure_switch"
 	var is_pressure_tx: bool = str(el.sensor_class) == "pressure_tx"
 	var is_rtd: bool = str(el.sensor_class) == "rtd"
+	var allows_no_nc: Callable = func() -> bool:
+		return (is_inductive or is_capacitive or is_optical) and SensorSig.normalize_output(str(el.output_type)) in [SensorSig.OUT_NPN, SensorSig.OUT_PNP]
+	if not allows_no_nc.call() and SensorSig.normalize_form(str(el.contact_form)) == SensorSig.FORM_NO_NC:
+		el.contact_form = SensorSig.FORM_NO
 	if is_optical:
 		var form_box := OptionButton.new()
 		_style_field(form_box)
@@ -2824,6 +2828,7 @@ func _add_general_sensor_params(box: VBoxContainer, el) -> void:
 			_scheme_changed()
 		)
 		box.add_child(_menu_labeled("LO / DO (барьер)", lo_box))
+	var out_box: OptionButton
 	if is_reed or is_pressure_switch:
 		var out_lab := Label.new()
 		if is_pressure_switch:
@@ -2867,7 +2872,7 @@ func _add_general_sensor_params(box: VBoxContainer, el) -> void:
 			_scheme_changed()
 		)
 		box.add_child(_menu_labeled("Uпит", supply_box))
-		var out_box := OptionButton.new()
+		out_box = OptionButton.new()
 		_style_field(out_box)
 		out_box.custom_minimum_size = Vector2(220, 28)
 		out_box.add_item("NPN", 0)
@@ -2890,6 +2895,8 @@ func _add_general_sensor_params(box: VBoxContainer, el) -> void:
 					el.output_type = SensorSig.OUT_CONTACT
 				_:
 					el.output_type = SensorSig.OUT_NPN
+			if not allows_no_nc.call() and SensorSig.normalize_form(str(el.contact_form)) == SensorSig.FORM_NO_NC:
+				el.contact_form = SensorSig.FORM_NO
 			_scheme_changed()
 		)
 		box.add_child(_menu_labeled("Тип выхода", out_box))
@@ -2899,9 +2906,20 @@ func _add_general_sensor_params(box: VBoxContainer, el) -> void:
 		form_box.custom_minimum_size = Vector2(220, 28)
 		form_box.add_item("NO (нормально разомкнут)", 0)
 		form_box.add_item("NC (нормально замкнут)", 1)
-		form_box.select(1 if SensorSig.normalize_form(str(el.contact_form)) == SensorSig.FORM_NC else 0)
+		var contact_forms: Array = [SensorSig.FORM_NO, SensorSig.FORM_NC, SensorSig.FORM_NO_NC]
+		var refresh_forms: Callable = func():
+			var show_no_nc: bool = allows_no_nc.call()
+			if show_no_nc and form_box.item_count == 2:
+				form_box.add_item("NO и NC", 2)
+			elif not show_no_nc and form_box.item_count == 3:
+				form_box.remove_item(2)
+			var index: int = contact_forms.find(SensorSig.normalize_form(str(el.contact_form)))
+			form_box.select(index if index >= 0 and index < form_box.item_count else 0)
+		refresh_forms.call()
+		if out_box != null:
+			out_box.item_selected.connect(refresh_forms.unbind(1))
 		form_box.item_selected.connect(func(i):
-			el.contact_form = SensorSig.FORM_NC if int(i) == 1 else SensorSig.FORM_NO
+			el.contact_form = contact_forms[int(i)]
 			if is_pressure_switch and circuit != null:
 				var SensorLibPs = preload("res://scripts/domain/sensor_library.gd")
 				SensorLibPs.sync_pressure_switch_contact_form(circuit, el)
