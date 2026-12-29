@@ -1121,10 +1121,14 @@ static func resolve_scheme_wire_end(circuit, el_id: int, tip_port: String) -> Di
 	elif int(el.group_id) >= 0:
 		gid = int(el.group_id)
 	# Сначала клеммы контактов группы (на схеме у members, в 3D — на primary).
+	# Видимые клеммы кнопки 1/2 соответствуют скрытым якорям первого контакта.
+	var contact_tip := tip_port
+	if str(el.electro_class) == "button" and tip_port in ["1", "2"]:
+		contact_tip = "C1A" if tip_port == "1" else "C1B"
 	for m in circuit.electro_group_members(gid):
 		if str(m.member_role) != "contact":
 			continue
-		var mapped: String = tip_to_contact_scheme_port(tip_port, m)
+		var mapped: String = tip_to_contact_scheme_port(contact_tip, m)
 		if mapped != "":
 			return {"id": int(m.id), "port": mapped}
 	# A1/A2, АВ, клеммник и т.п. — порт на самом элементе.

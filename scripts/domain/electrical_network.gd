@@ -125,13 +125,17 @@ static func step(circuit, dt: float) -> void:
 		_propagate(nodes, edges)
 
 	# Обновить состояния элементов.
+	var lamp_changed := false
 	for el in circuit.elements:
 		if str(el.kind) != "electro":
 			continue
 		match str(el.electro_class):
 			"lamp":
 				var need: float = maxf(float(el.voltage) * 0.35, 8.0)
+				var was_lit := bool(el.lit)
 				el.lit = _load_fed(nodes, int(el.id), "X1", "X2", need)
+				if was_lit != el.lit:
+					lamp_changed = true
 			"relay", "timer_relay", "voltage_relay", "contactor", "solenoid_coil":
 				var ports: PackedStringArray = el.coil_ports
 				if ports.size() >= 2:
@@ -141,13 +145,16 @@ static func step(circuit, dt: float) -> void:
 				pass
 
 	# Команды ПР от возбуждённых катушек ЭМ + sync контактов группы.
-	_sync_valve_commands(circuit)
+	var button_changed := _sync_valve_commands(circuit)
 	# Флаги КЗ до защиты — тепловизор видит ток, пока рычаг ещё в I.
 	_publish_short_flags(circuit, nodes)
 	# Учебная защита: нагрев / мгновенное отключение АВ и УЗО.
 	_update_protection(circuit, nodes, dt)
 	# Кэш потенциалов для подсказок на проводах (не V/R жилы).
 	circuit.electro_nodes = nodes
+	# Одно уведомление за шаг для всех изменившихся ламп и контактов кнопок.
+	if (lamp_changed or button_changed) and circuit.has_method("bump_scheme_control"):
+		circuit.bump_scheme_control()
 
 
 ## Если L–N БП питаются от сети — зажать выходы +24/0; иначе снять фиксацию.
@@ -394,7 +401,7 @@ static func _update_coil_state(el, fed: bool, dt: float) -> void:
 	el.timer_elapsed = 0.0
 
 
-static func _sync_valve_commands(circuit) -> void:
+static func _sync_valve_commands(circuit) -> bool:
 	var want: Dictionary = {} # "id:L" -> true
 	var managed: Dictionary = {} # valve_id -> true
 	for coil in circuit.elements:
@@ -421,12 +428,18 @@ static func _sync_valve_commands(circuit) -> void:
 		el.command_left = bool(want.get("%d:L" % el.id, false))
 		el.command_right = bool(want.get("%d:R" % el.id, false))
 	# Контакты группы: состояние от primary (реле/кнопка).
+	var button_changed := false
 	for el in circuit.elements:
 		if str(el.kind) != "electro" or str(el.member_role) != "contact":
 			continue
 		var primary = circuit.get_element(int(el.group_id))
 		if primary != null:
+			var was_energized: bool = bool(el.energized)
 			el.energized = bool(primary.energized) or bool(primary.pressed)
+			# Сигнал из 3D может прийти до пересчёта контакта кнопки.
+			if was_energized != el.energized and str(primary.electro_class) == "button" and not bool(primary.latching):
+				button_changed = true
+	return button_changed
 
 
 static func _propagate(nodes: Dictionary, edges: Array) -> void:

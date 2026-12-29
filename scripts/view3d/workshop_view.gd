@@ -109,6 +109,8 @@ var _wire_ghost_mat: StandardMaterial3D
 var _hover_hose_glow: MeshInstance3D
 var _hover_hose_glow_mat: StandardMaterial3D
 var _hover_hose_glow_id: int = -1
+var _hover_hose_door: Node3D
+var _hover_hose_door_xf := Transform3D.IDENTITY
 var _drag_point := 0.0
 var _drag_angle := 0.0
 var _drag_pos := Vector3.ZERO
@@ -1200,27 +1202,21 @@ func _polyline_aabb(pts: PackedVector3Array) -> AABB:
 func _hose_world_curve_pts(hose: Node3D) -> PackedVector3Array:
 	if hose == null:
 		return PackedVector3Array()
-	var pts: PackedVector3Array = hose.get_meta("curve_pts", PackedVector3Array()) as PackedVector3Array
-	if pts.size() >= 2:
-		return pts
-	pts = hose.get_meta("curve_pts_mesh", PackedVector3Array()) as PackedVector3Array
-	if pts.size() >= 2:
-		return pts
-	pts = hose.get_meta("curve_pts_ortho", PackedVector3Array()) as PackedVector3Array
-	if pts.size() >= 2:
-		return pts
-	# Дверная локаль + кабинетный канал.
-	var cab: Node3D = _machines.get_node_or_null(IsoCabinet.CABINET_NAME) as Node3D if _machines != null else null
-	var door: Node3D = cab.get_node_or_null("DoorHinge/Door") as Node3D if cab != null else null
+	# curve_pts хранит позу при сборке, а Tube движется вместе с дверцей.
 	var local_d: PackedVector3Array = PackedVector3Array()
 	if hose.has_meta("curve_pts_door_duct_local"):
 		local_d = hose.get_meta("curve_pts_door_duct_local") as PackedVector3Array
 	elif hose.has_meta("curve_pts_door_local"):
 		local_d = hose.get_meta("curve_pts_door_local") as PackedVector3Array
+	var door := _hose_cabinet_door() if local_d.size() >= 2 else null
 	var out := PackedVector3Array()
-	if door != null and local_d.size() >= 2:
-		for p in _hose_points_door_to_world(local_d, door):
-			out.append(p)
+	if door != null:
+		out = _hose_points_door_to_world(local_d, door)
+	else:
+		for key in ["curve_pts", "curve_pts_mesh", "curve_pts_ortho"]:
+			var pts: PackedVector3Array = hose.get_meta(key, PackedVector3Array())
+			if pts.size() >= 2:
+				return pts
 	var cab_pts: PackedVector3Array = hose.get_meta("curve_pts_cab", PackedVector3Array()) as PackedVector3Array
 	if cab_pts.is_empty() and hose.has_meta("curve_pts_cab_duct"):
 		cab_pts = hose.get_meta("curve_pts_cab_duct") as PackedVector3Array
@@ -1332,6 +1328,7 @@ func _ensure_hover_hose_glow() -> void:
 
 func _hide_hover_hose_glow() -> void:
 	_hover_hose_glow_id = -1
+	_hover_hose_door = null
 	if _hover_hose_glow != null and is_instance_valid(_hover_hose_glow):
 		_hover_hose_glow.visible = false
 
@@ -1600,8 +1597,10 @@ func _show_hover_hl_hose(hose: Node3D) -> void:
 		return
 	var hid: int = hose.get_instance_id()
 	var hr: float = maxf(float(hose.get_meta("tube_radius", 0.0025)) * 1.65, 0.0022)
-	# Не пересобирать меш, если та же жила (частый motion на схеме).
-	if hid == _hover_hose_glow_id and _hover_hose_glow.visible and _hover_hose_glow.mesh != null:
+	var door := _hose_cabinet_door() if hose.has_meta("curve_pts_door_duct_local") or hose.has_meta("curve_pts_door_local") else null
+	var door_xf := door.global_transform if door != null else Transform3D.IDENTITY
+	if hid == _hover_hose_glow_id and door_xf == _hover_hose_door_xf \
+			and _hover_hose_glow.visible and _hover_hose_glow.mesh != null:
 		return
 	var glow_pts: PackedVector3Array = pts
 	if glow_pts.size() > 48:
@@ -1610,6 +1609,8 @@ func _show_hover_hl_hose(hose: Node3D) -> void:
 	_hover_hose_glow.global_transform = Transform3D.IDENTITY
 	_hover_hose_glow.visible = true
 	_hover_hose_glow_id = hid
+	_hover_hose_door = door
+	_hover_hose_door_xf = door_xf
 
 
 ## Проредить полилинию до max_pts (концы сохраняем).
@@ -1887,6 +1888,10 @@ func _process(dt: float) -> void:
 		_hoses_ready_cached = hoses_ready
 	var cab_proc: Node3D = _machines.get_node_or_null(IsoCabinet.CABINET_NAME) as Node3D if _machines != null else null
 	var door_anim: bool = cab_proc != null and IsoCabinet.is_door_animating(cab_proc)
+	# Обновить и при неподвижном курсоре, включая последний кадр перед idle.
+	if is_instance_valid(_hover_hose_door) and _hover_hose_door.is_inside_tree() \
+			and _hover_hose_door.global_transform != _hover_hose_door_xf:
+		_show_hover_hl_hose(instance_from_id(_hover_hose_glow_id) as Node3D)
 	# Idle electro: полный skip — machines/cab/hoses не трогаем, пока нет dirty.
 	# Дверца: нельзя skip — иначе flex/batch/ensure не крутятся, жилы повисают.
 	# cam_moved (WASD) НЕ должен гонять sync машин — иначе рывки элементов.
@@ -3335,7 +3340,7 @@ func begin_chunked_build(budget: int = 4) -> void:
 	# Старые трубки сбросить — пересоберём, когда появятся порты машин.
 	for id in _hose_nodes.keys():
 		if is_instance_valid(_hose_nodes[id]):
-			_hose_nodes[id].queue_free()
+			_free_hose_nodes(_hose_nodes[id])
 	_hose_nodes.clear()
 	if circuit == null:
 		return
@@ -4087,10 +4092,11 @@ func _sync_hoses() -> void:
 			if not alive.has(id):
 				stale.append(id)
 		for id in stale:
-			_hose_nodes[id].queue_free()
+			_free_hose_nodes(_hose_nodes[id])
 			_hose_nodes.erase(id)
-	if has_elec:
+	if has_elec or is_instance_valid(_door_flex_node):
 		_sync_door_harness_flex(door_bundle, door_lite)
+	if has_elec:
 		if not drag_lite and not door_lite:
 			_sync_sensor_cable_sheaths()
 		# Сдвоенные НШВИ — лёгкий (с place_sig); dense batch/зубья — не на add-wire.
@@ -4752,6 +4758,20 @@ func _hide_hose_tube_cab(node: Node3D) -> void:
 	if t2 != null:
 		t2.visible = false
 		t2.mesh = null
+
+
+func _free_hose_nodes(hose: Node3D) -> void:
+	# После переноса на полотно эти узлы уже не дочерние для hose.
+	var door := _hose_cabinet_door()
+	if door != null:
+		var names := [_hose_door_tube_name(hose)]
+		for tip in ["SleeveA", "SleeveB", "NshviA", "NshviB"]:
+			names.append(_hose_door_tip_name(hose, tip))
+		for node_name in names:
+			var part := door.get_node_or_null(NodePath(node_name))
+			if part != null:
+				part.queue_free()
+	hose.queue_free()
 
 
 func _hose_door_tube_name(hose: Node3D) -> String:
@@ -7357,6 +7377,12 @@ func _build_tube_mesh_varying(pts: PackedVector3Array, radii: Array, sides: int)
 
 
 func _sync_door_harness_flex(bundle: Array, door_animating: bool = false) -> void:
+	if circuit != null and circuit.wires.is_empty():
+		if is_instance_valid(_door_flex_node):
+			_door_flex_node.queue_free()
+			_door_flex_node = null
+		_door_flex_sig = ""
+		return
 	var mi: MeshInstance3D = _ensure_door_flex_node()
 	if mi == null:
 		return
